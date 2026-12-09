@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.svg" />
+    <title>Agent Learn: turn any document into a course</title>
+    <meta name="description" content="An AI learning platform where a team of agents builds notes, flashcards, mind maps and quizzes, then adapts to what each learner gets wrong. Built by Pallavi Jain." />
+    <script>
+      try {
+        var t = localStorage.getItem("agent-learn-theme");
+        document.documentElement.classList.toggle("dark", t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

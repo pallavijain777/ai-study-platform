@@ -1,33 +1,64 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, g, jsonify
+
 from agent_learn_api import db
-from agent_learn_api.models.workspace import Workspace
+from agent_learn_api.models import Quiz, Workspace, iso
+from agent_learn_api.routes.common import body_text, my_workspace, signed_in
+from agent_learn_api.utils.study import mastery
 
-workspace_bp = Blueprint("workspace", __name__)
+workspace_bp = Blueprint("workspace", __name__, url_prefix="/workspaces")
 
-# --- Create workspace ---
-@workspace_bp.route("/", methods=["POST"])
+
+def _summary(ws):
+    topics = mastery(ws.id)
+    return {
+        "id": ws.id, "name": ws.name, "is_sample": ws.is_sample, "created_at": iso(ws.created_at),
+        "documents": len(ws.documents), "notes": len(ws.notes), "decks": len(ws.decks),
+        "mindmaps": len(ws.mindmaps), "quizzes": len(ws.quizzes),
+        "mastery": round(sum(t["percent"] for t in topics) / len(topics)) if topics else None,
+        "weakest": topics[0]["topic"] if topics and topics[0]["weak"] else None,
+    }
+
+
+@workspace_bp.get("/")
+@signed_in
+def list_workspaces():
+    rows = Workspace.query.filter_by(user_id=g.user.id).order_by(Workspace.id).all()
+    return jsonify([_summary(ws) for ws in rows])
+
+
+@workspace_bp.post("/")
+@signed_in
 def create_workspace():
-    data = request.json
-    print(data)
-    ws = Workspace(name=data["name"], user_id=data["user_id"])
+    ws = Workspace(name=body_text("name", 80), user_id=g.user.id)
     db.session.add(ws)
     db.session.commit()
-    return jsonify({"message": "Workspace created", "id": ws.id, "name": ws.name}), 201
+    return jsonify(_summary(ws)), 201
 
 
-# --- Get all workspaces for a user ---
-@workspace_bp.route("/user/<int:user_id>", methods=["GET"])
-def get_workspaces(user_id):
-    workspaces = Workspace.query.filter_by(user_id=user_id).all()
-    return jsonify([
-        {"id": ws.id, "name": ws.name}
-        for ws in workspaces
-    ]), 200
+@workspace_bp.get("/<int:workspace_id>")
+@signed_in
+def get_workspace(workspace_id):
+    return jsonify(_summary(my_workspace(workspace_id)))
 
 
-# --- Delete workspace ---
-@workspace_bp.route("/<int:workspace_id>", methods=["DELETE"])
+@workspace_bp.delete("/<int:workspace_id>")
+@signed_in
 def delete_workspace(workspace_id):
-    deleted = Workspace.query.filter_by(id=workspace_id).delete()
+    db.session.delete(my_workspace(workspace_id))
     db.session.commit()
-    return jsonify({"message": f"Workspace {workspace_id} deleted"}), 200
+    return jsonify(ok=True)
+
+
+@workspace_bp.get("/<int:workspace_id>/progress")
+@signed_in
+def progress(workspace_id):
+    ws = my_workspace(workspace_id)
+    done = Quiz.query.filter(Quiz.workspace_id == ws.id, Quiz.submitted_at.isnot(None)).order_by(Quiz.submitted_at).all()
+    topics = mastery(ws.id)
+    return jsonify(
+        is_sample=ws.is_sample,
+        topics=topics,
+        scores=[{"id": q.id, "title": q.title, "score": q.score, "adaptive": q.adaptive, "date": iso(q.submitted_at)} for q in done],
+        answered=sum(t["answers"] for t in topics),
+        next=[t for t in topics if t["weak"]][:3],
+    )

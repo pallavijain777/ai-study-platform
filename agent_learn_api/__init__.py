@@ -1,52 +1,75 @@
-from flask import Flask
-from flask_sqlalchemy import SQLAlchemy
+from pathlib import Path
+
+import truststore
+
+truststore.inject_into_ssl()  # trust the operating system's certificates (antivirus and company proxies)
+
+from flask import Flask, jsonify, send_from_directory
 from flask_bcrypt import Bcrypt
 from flask_mail import Mail
-from flask_cors import CORS
-from flask_socketio import SocketIO
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import event
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 db = SQLAlchemy()
 bcrypt = Bcrypt()
 mail = Mail()
-socket_io = SocketIO(cors_allowed_origins="*")
 
-def create_app():
-    app = Flask(__name__)
+UI_DIR = Path(__file__).resolve().parent.parent / "agent-learn-ui" / "dist"
+
+
+def create_app(overrides: dict | None = None):
+    app = Flask(__name__, static_folder=None)
     app.config.from_object("agent_learn_api.config.Config")
+    app.config.update(overrides or {})
+    if app.config["TRUST_PROXY"]:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
-    # ✅ Correct CORS setup
-    CORS(
-        app,
-        origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-        supports_credentials=True,
-        allow_headers=["Content-Type", "Authorization"],
-        methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"]
-    )
-
-    # Init extensions
     db.init_app(app)
     bcrypt.init_app(app)
     mail.init_app(app)
-    socket_io.init_app(app)
 
-    # Import blueprints
-    from agent_learn_api.routes.auth import auth_bp
-    from agent_learn_api.routes.chat import chat_bp
-    from agent_learn_api.routes.document import document_bp
-    from agent_learn_api.routes.workspace import workspace_bp
-    from agent_learn_api.routes.quiz import quiz_bp
-    from agent_learn_api.routes.question import question_bp
-    from agent_learn_api.routes.mindmap import mindmap_bp
-    from agent_learn_api.routes.ai_doc import ai_doc_bp
+    from agent_learn_api import models  # noqa: F401  (registers the tables)
+    from agent_learn_api.routes import blueprints
+    from agent_learn_api.utils.ai import AIUnavailable
 
-    # Register blueprints
-    app.register_blueprint(auth_bp, url_prefix="/auth")
-    app.register_blueprint(chat_bp, url_prefix="/chat")
-    app.register_blueprint(document_bp, url_prefix="/documents")
-    app.register_blueprint(workspace_bp, url_prefix="/workspaces")
-    app.register_blueprint(quiz_bp, url_prefix="/quizzes")
-    app.register_blueprint(question_bp, url_prefix="/questions")
-    app.register_blueprint(mindmap_bp, url_prefix="/mindmaps")
-    app.register_blueprint(ai_doc_bp, url_prefix="/aidocs")
+    for bp in blueprints:
+        app.register_blueprint(bp, url_prefix=f"/api{bp.url_prefix or ''}")
+
+    with app.app_context():
+        if db.engine.dialect.name == "sqlite":
+
+            @event.listens_for(db.engine, "connect")
+            def _wal(conn, _):
+                conn.execute("PRAGMA journal_mode=WAL")
+
+        db.create_all()
+
+    @app.errorhandler(AIUnavailable)
+    def ai_unavailable(e):
+        return jsonify(error=str(e), code=e.code), 503
+
+    @app.errorhandler(HTTPException)
+    def http_error(e):
+        message = "That file is too large. The limit is 10 MB." if e.code == 413 else e.description
+        return jsonify(error=message), e.code
+
+    @app.errorhandler(Exception)
+    def server_error(e):
+        app.logger.exception("Unhandled error")
+        return jsonify(error="Something went wrong on the server. Please try again."), 500
+
+    # In production the same server also delivers the built website.
+    @app.get("/", defaults={"path": ""})
+    @app.get("/<path:path>")
+    def website(path):
+        if path.startswith("api/"):
+            return jsonify(error="Not found"), 404
+        if path and (UI_DIR / path).is_file():
+            return send_from_directory(UI_DIR, path)
+        if (UI_DIR / "index.html").exists():
+            return send_from_directory(UI_DIR, "index.html")
+        return jsonify(message="Agent Learn API is running. Build agent-learn-ui to serve the website here.")
 
     return app

@@ -1,135 +1,55 @@
-# 🚀 AI-Powered EdTech Platform  
-### Multi-Agent Learning System built with **Python, LangChain, LangGraph & OpenAI**
+# Agent Learn
 
-This project is a fully-featured **AI-driven EdTech platform** designed to deliver deeply personalized and interactive learning experiences.  
-It combines **multi-agent orchestration**, intelligent content generation, vector-based retrieval, and topic-based workspaces to create a complete end-to-end AI learning environment.
+Turn any document into a course that adapts to the learner. A team of AI agents teaches the material, tests each learner, and gives them more practice on what they got wrong.
 
-This system demonstrates strong expertise in **Generative AI engineering, multi-agent design, RAG (Retrieval-Augmented Generation), LLM-driven workflows, and full-stack AI product development.**
+## What it does
 
-Perfect for showcasing advanced AI capabilities to clients and companies.
+- **Course from one upload.** Add a PDF, Word file, text file or photo of a page. The agents write notes, flashcards, a mind map and a first quiz.
+- **Adaptive quizzes.** Each practice quiz targets the learner's weakest topics at a suitable difficulty, and explains every answer.
+- **Live agent view.** See which agent takes a question, each step it runs and how long it takes.
+- **Progress dashboard.** Mastery by topic, score trend and what to study next.
+- **Answers with sources.** The documents agent answers from uploaded material and cites the passages it used.
+- **One-click demo.** Visitors get a private copy of a sample course without signing up.
+- **Spending limit.** A daily AI budget and per-user limits pause AI features before costs run away.
 
----
+## Run it on Windows
 
-## 🌟 Key Capabilities
+You need Python 3.10 or newer and Node.js 20.19 or newer.
 
-### **1. Topic-Focused Workspaces**  
-Each user receives independent learning workspaces for every subject or topic.  
-All actions — **chat, documents, quizzes, mind maps, images** — stay isolated and context-aware.
+1. Double-click `start.bat`. The first run installs everything, then your browser opens.
+2. To turn on live AI, put your Anthropic API key after `ANTHROPIC_API_KEY=` in `.env` and start it again.
 
----
+Without a key, the sample course, its quizzes and the progress page still work.
 
-### **2. Intelligent Chat with Memory**  
-Conversation history stored per workspace.  
-Powered by a dedicated **Chat Agent (LLM)**.
+## How it works
 
-The agent:
-- Explains complex concepts  
-- Solves tough math problems  
-- Helps with logic, reasoning, and theory  
-- Acts like a personal AI tutor
+```
+React app ── HTTP, streamed steps and text ── Flask API ── LangGraph ── Claude
+                                                 │          router ─┬─ tutor
+                                                 │                  ├─ documents (BM25 search)
+                                             SQLite or              ├─ quiz
+                                             Postgres               ├─ mind map
+                                                                    ├─ notes
+                                                                    └─ web (optional)
+```
 
----
+| Folder | Contents |
+| --- | --- |
+| `agent_learn_api/utils/agents.py` | The LangGraph router and agents |
+| `agent_learn_api/utils/study.py` | Quiz generation, mastery scores and adaptive selection |
+| `agent_learn_api/utils/ai.py` | The only path to Claude, with budget and usage limits |
+| `agent_learn_api/routes/` | API routes |
+| `agent-learn-ui/src/` | React app |
+| `tests/` | Tests that run against a simulated Anthropic API |
 
-### **3. Smart Document Uploading + RAG**  
-Users can upload notes, PDFs, or reference documents.  
-Uploaded files are indexed using **FAISS Vector Database**.
+## Develop
 
-Benefits:
-- Accurate, context-aware answers  
-- Personalized learning from user data  
-- Retrieval-Augmented Generation (RAG) pipeline
+```
+.venv\Scripts\python -m agent_learn_api.app     # API on port 5000
+cd agent-learn-ui && npm run dev                # UI on port 3200, reloads as you edit
+.venv\Scripts\python -m pytest tests            # needs: pip install pytest
+```
 
----
+All settings are described in `.env.example`. The model is set by `AI_MODEL` (default `claude-sonnet-5-5`); every call uses structured outputs where a fixed shape is needed, streams chat answers, and opts in to server-side fallbacks on models that support them. In production, set `SECRET_KEY` and `DATABASE_URL`, and run a single process, because the spending limit is tracked in memory.
 
-### **4. Automatic Quiz Generation & Analysis**  
-A specialized **Quiz Agent** generates:
-- MCQs  
-- Conceptual questions  
-- Explanations  
-- Performance analysis  
-
-Ideal for self-assessment and learning reinforcement.
-
----
-
-### **5. AI-Generated Mind Maps**  
-Using **LangChain’s Pydantic Output Parser**, the system produces clean, hierarchical mind maps for any topic or sub-topic.
-
-Perfect for visual learners.
-
----
-
-### **6. AI-Generated PDFs & Images**  
-The **Document Agent** creates:
-- Structured study notes  
-- Summaries  
-- Explanatory documents  
-- Downloadable PDFs (via **FPDF**)  
-- Images and diagrams (via **Hugging Face** diffusion models)
-
----
-
-### **7. Web Search Enhanced Learning**  
-A **Web Agent** performs real-time Google searches to gather:
-- Latest information  
-- Verified sources  
-- Context beyond existing documents  
-
-Allows dynamic and up-to-date knowledge retrieval.
-
----
-
-## 🤖 Multi-Agent Architecture
-
-This platform uses a **LangGraph multi-agent system**, where each agent specializes in a specific learning function.
-
-| **Agent** | **Role / Responsibilities** |
-|----------|------------------------------|
-| **Chat Agent (LLM)** | General chat, tutoring, conceptual explanations, solving math problems |
-| **Web Agent** | Performs Google searches, retrieves fresh knowledge |
-| **Document Agent** | Creates study notes, summaries, PDFs, explanations |
-| **Quiz Agent** | Generates quizzes, MCQs, detailed explanations |
-| **Mind Map Agent** | Generates structured, hierarchical mind maps |
-| **RAG Agent (Internal)** | Handles vector search using FAISS |
-
----
-
-## 🛠️ Tech Stack
-
-### **Core AI & Orchestration**
-- Python 3.x  
-- LangChain  
-- LangGraph  
-- OpenAI API (ChatGPT / GPT-4 / GPT-4o)
-
-### **Vector Search & Processing**
-- FAISS Vector Database  
-- PyTorch  
-
-### **Document & Media Generation**
-- FPDF (PDF creation)  
-- Hugging Face Diffusion Models (image generation)  
-
-### **Backend**
-- Flask  
-
-### **Other Libraries**
-- `dotenv`  
-- `requests`  
-- `typing`  
-- `pydantic`  
-- `json`  
-
----
-
-## 📌 Highlighted Features (At a Glance)
-
-- Multi-Agent AI Learning System  
-- Topic-based Workspaces  
-- Conversation Memory  
-- Quiz Generator + Explanations  
-- Mind Map Generator  
-- PDF + Image Creation  
-- Google Search Integrated Agent  
-- FAISS Vector Search (RAG Pipeline)  
-- Modular + Scalable Architecture  
+Built by [Pallavi Jain](https://pallavijain.com), AI Architect & Engineer.

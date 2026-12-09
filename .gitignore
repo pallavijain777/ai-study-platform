@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+data/
+.venv/
+agent_learn_api/agent-learn-venv/
+__pycache__/
+*.pyc
+node_modules/
+agent-learn-ui/dist/
+indexes/
+generated_docs/
+uploads/
+.pytest_cache/

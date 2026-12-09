@@ -1,0 +1,231 @@
+import io
+import json
+import threading
+
+import pytest
+from werkzeug.serving import make_server
+
+from agent_learn_api import create_app, db
+from agent_learn_api.models import AIUsage, Question, User
+from agent_learn_api.routes import common
+from agent_learn_api.utils.documents import make_chunks, search
+from tests import fake_anthropic
+
+
+@pytest.fixture(scope="session")
+def fake_url():
+    server = make_server("127.0.0.1", 0, fake_anthropic.app, threaded=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{server.server_port}"
+
+
+@pytest.fixture
+def make(tmp_path, fake_url):
+    def _make(ai=True, **extra):
+        common._hits.clear()
+        fake_anthropic.state.update(delay=0, fail=False, refuse=False, requests=[])
+        return create_app({"SQLALCHEMY_DATABASE_URI": f"sqlite:///{(tmp_path / 't.db').as_posix()}", "SECRET_KEY": "x" * 40, "MAIL_USERNAME": None,
+                           "ANTHROPIC_API_KEY": "test" if ai else None, "ANTHROPIC_BASE_URL": fake_url, "AI_MODEL": "claude-sonnet-5-5", "SERPER_API_KEY": None, "DAILY_AI_BUDGET_USD": 1.0, **extra})
+    return _make
+
+
+class Client:
+    def __init__(self, app):
+        self.c, self.h = app.test_client(), {}
+
+    def __call__(self, method, path, body=None, **kw):
+        return self.c.open("/api" + path, method=method, json=body, headers=self.h, **kw)
+
+    def lines(self, path, body=None):
+        return [json.loads(x) for x in self("POST", path, body).get_data(as_text=True).splitlines()]
+
+    def demo(self):
+        self.h = {"Authorization": "Bearer " + self("POST", "/auth/demo").json["token"]}
+        self.wid = self("GET", "/workspaces/").json[0]["id"]
+        return self
+
+
+def test_demo_works_without_ai(make):
+    c = Client(make(ai=False)).demo()
+    p = c("GET", f"/workspaces/{c.wid}/progress").json
+    assert [s["score"] for s in p["scores"]] == [40, 60, 80]
+    assert {t["topic"]: t["percent"] for t in p["topics"]} == {
+        "Cellular respiration": 0, "Cell division": 33, "Photosynthesis": 67, "Cell structure": 100, "Genetics": 100}
+    quiz = c("POST", f"/workspaces/{c.wid}/quizzes", {"adaptive": True}).json
+    assert quiz["focus"] == ["Cellular respiration", "Cell division", "Photosynthesis"]
+    assert [q["topic"] for q in quiz["questions"]].count("Cellular respiration") == 3
+    assert not any(k in quiz["questions"][0] for k in ("answer", "explanation", "is_correct"))
+    assert c("GET", f"/workspaces/{c.wid}/chat").json == []
+    assert c.lines(f"/workspaces/{c.wid}/chat", {"message": "hi"})[-1]["code"] == "ai_off"
+
+
+def test_adaptive_never_runs_dry_without_ai(make):
+    c = Client(make(ai=False)).demo()
+    for _ in range(6):
+        quiz = c("POST", f"/workspaces/{c.wid}/quizzes", {"adaptive": True, "focus": "Cellular respiration"})
+        assert quiz.status_code == 201, quiz.json
+        out = c("POST", f"/quizzes/{quiz.json['id']}/submit", {"answers": {}}).json
+        assert out["score"] == 0 and out["questions"][0]["explanation"]
+
+
+def test_scores_improve_mastery_and_submit_once(make):
+    app = make(ai=False)
+    c = Client(app).demo()
+    quiz = c("POST", f"/workspaces/{c.wid}/quizzes", {"adaptive": True, "focus": "Cellular respiration"}).json
+    with app.app_context():
+        right = {str(q.id): q.answer for q in Question.query.filter_by(quiz_id=quiz["id"])}
+    assert c("POST", f"/quizzes/{quiz['id']}/submit", {"answers": right}).json["score"] == 100
+    assert c("POST", f"/quizzes/{quiz['id']}/submit", {"answers": right}).status_code == 400
+    topics = {t["topic"]: t["percent"] for t in c("GET", f"/workspaces/{c.wid}/progress").json["topics"]}
+    assert topics["Cellular respiration"] == 83
+
+
+def test_users_cannot_reach_each_other(make):
+    app = make()
+    a, b, anon = Client(app).demo(), Client(app).demo(), Client(app)
+    ids = {k: a("GET", f"/workspaces/{a.wid}/{k}").json[0]["id"] for k in ("documents", "notes", "decks", "mindmaps", "quizzes")}
+    paths = [("GET", f"/workspaces/{a.wid}"), ("DELETE", f"/workspaces/{a.wid}"), ("GET", f"/workspaces/{a.wid}/progress"),
+             ("GET", f"/workspaces/{a.wid}/chat"), ("POST", f"/workspaces/{a.wid}/chat"), ("DELETE", f"/workspaces/{a.wid}/chat"),
+             ("POST", f"/workspaces/{a.wid}/documents"), ("POST", f"/workspaces/{a.wid}/quizzes"),
+             ("GET", f"/documents/{ids['documents']}"), ("GET", f"/documents/{ids['documents']}/file"), ("POST", f"/documents/{ids['documents']}/course"),
+             ("GET", f"/notes/{ids['notes']}/pdf"), ("GET", f"/quizzes/{ids['quizzes']}"), ("POST", f"/quizzes/{ids['quizzes']}/submit"),
+             ("POST", f"/quizzes/{ids['quizzes']}/retake"), *[("DELETE", f"/{k}/{i}") for k, i in ids.items()],
+             *[("GET", f"/workspaces/{a.wid}/{k}") for k in ids]]
+    for method, path in paths:
+        assert b(method, path, {"message": "x", "topic": "x"}).status_code == 404, path
+        assert anon(method, path, {"message": "x", "topic": "x"}).status_code == 401, path
+
+
+@pytest.mark.parametrize("text,agent,kind", [("What is osmosis?", "tutor", None), ("Give me a quiz", "quiz", "quiz"),
+                                             ("Draw a mind map", "mindmap", "mindmap"), ("Write notes", "notes", "notes"),
+                                             ("What does my document say about energy?", "documents", None)])
+def test_each_agent_answers_with_a_trace(make, text, agent, kind):
+    c = Client(make()).demo()
+    events = c.lines(f"/workspaces/{c.wid}/chat", {"message": text})
+    done = events[-1]
+    assert done["type"] == "done", done
+    m = done["message"]
+    assert m["content"] and m["trace"][0]["detail"] == agent and m["trace"][-1]["agent"] == agent
+    assert all(s["status"] == "done" and s["ms"] >= 0 for s in m["trace"])
+    assert (m["artifact"] or {}).get("kind") == kind
+    assert len(c("GET", f"/workspaces/{c.wid}/chat").json) == 2
+    if agent == "documents":
+        assert m["sources"][0]["filename"] == "cell-biology-basics.txt"
+
+
+def test_upload_to_course(make):
+    c = Client(make()).demo()
+    wid = c("POST", "/workspaces/", {"name": "Whales"}).json["id"]
+    up = c.c.post(f"/api/workspaces/{wid}/documents", headers=c.h, data={"file": (io.BytesIO(b"The blue whale is the largest animal. " * 60), "whales.txt")})
+    assert up.status_code == 201, up.json
+    events = c.lines(f"/documents/{up.json['id']}/course")
+    assert events[-1]["type"] == "done" and {e["id"] for e in events if e.get("status") == "done"} == {"notes", "flashcards", "mindmap", "quiz"}
+    quiz = c("GET", f"/quizzes/{events[-1]['quiz_id']}").json
+    assert len(quiz["questions"]) == 3  # the question with an impossible answer was dropped
+    answers = {str(q["id"]): "Right" if q["type"] == "mcq" else "a big whale, the blue one" for q in quiz["questions"]}
+    assert c("POST", f"/quizzes/{quiz['id']}/submit", {"answers": answers}).json["score"] == 100
+    note = c("GET", f"/workspaces/{wid}/notes").json[0]
+    assert c("GET", f"/notes/{note['id']}/pdf").data.startswith(b"%PDF")
+    bad = c.c.post(f"/api/workspaces/{wid}/documents", headers=c.h, data={"file": (io.BytesIO(b"<script>"), "x.html")})
+    assert bad.status_code == 400
+    assert c("DELETE", f"/workspaces/{wid}").status_code == 200
+
+
+def test_spending_limits(make):
+    app = make(DAILY_AI_BUDGET_USD=0.0001)
+    c = Client(app).demo()
+    assert c.lines(f"/workspaces/{c.wid}/chat", {"message": "hi"})[-1]["code"] == "budget"
+    app = make(GUEST_DAILY_AI_CALLS=2)
+    c = Client(app).demo()
+    assert c.lines(f"/workspaces/{c.wid}/chat", {"message": "hi"})[-1]["type"] == "done"
+    assert c.lines(f"/workspaces/{c.wid}/chat", {"message": "hi"})[-1]["code"] == "user_limit"
+    with app.app_context():
+        assert AIUsage.query.count() == 2 and AIUsage.query.first().cost_usd > 0
+
+
+def test_ai_failure_is_reported_and_nothing_half_saved(make):
+    c = Client(make()).demo()
+    fake_anthropic.state["fail"] = True
+    assert c.lines(f"/workspaces/{c.wid}/chat", {"message": "hi"})[-1]["code"] == "ai_error"
+    assert c("GET", f"/workspaces/{c.wid}/chat").json == []
+
+
+def test_accounts(make):
+    app = make()
+    c = Client(app)
+    me = {"name": "Asha", "email": "asha@example.com", "password": "long-enough"}
+    assert c("POST", "/auth/signup", {**me, "password": "short"}).status_code == 400
+    assert c("POST", "/auth/signup", me).status_code == 201
+    assert c("POST", "/auth/signup", me).status_code == 400
+    assert c("POST", "/auth/login", {**me, "password": "wrong-one"}).status_code == 400
+    assert c("POST", "/auth/login", me).json["user"]["name"] == "Asha"
+
+    app = make(MAIL_USERNAME="noreply@example.com")
+    from agent_learn_api import mail
+    app.extensions["mail"].suppress = True
+    c = Client(app)
+    with app.app_context(), mail.record_messages() as sent:
+        assert c("POST", "/auth/signup", {**me, "email": "b@example.com"}).json == {"verify": True}
+        code = sent[0].body.split("code is ")[1][:6]
+    assert c("POST", "/auth/login", {**me, "email": "b@example.com"}).status_code == 400
+    assert c("POST", "/auth/verify", {"email": "b@example.com", "code": "nope"}).status_code == 400
+    assert c("POST", "/auth/verify", {"email": "b@example.com", "code": code}).status_code == 201
+
+
+def test_old_guests_are_removed(make):
+    from datetime import timedelta
+    app = make()
+    Client(app).demo()
+    with app.app_context():
+        User.query.first().created_at -= timedelta(days=3)
+        db.session.commit()
+    Client(app).demo()
+    with app.app_context():
+        assert User.query.count() == 1
+
+
+def test_requests_follow_the_current_api(make):
+    c = Client(make()).demo()
+    assert c.lines(f"/workspaces/{c.wid}/chat", {"message": "What is osmosis?"})[-1]["type"] == "done"
+    router, tutor = fake_anthropic.state["requests"]
+    assert router["model"] == "claude-sonnet-5-5" and router["output_config"]["effort"] == "low"
+    assert router["output_config"]["format"]["type"] == "json_schema" and router["max_tokens"] > 2000
+    assert tutor["stream"] and tutor["output_config"] == {"effort": "medium"} and tutor["fallbacks"] == "default"
+    assert tutor["system"].startswith("You are a patient") and tutor["messages"][-1] == {"role": "user", "content": "What is osmosis?"}
+    for body in (router, tutor):  # removed or rejected on current models
+        assert not {"temperature", "top_p", "top_k", "thinking"} & set(body)
+    c2 = Client(make(AI_MODEL="claude-haiku-5-5")).demo()
+    c2.lines(f"/workspaces/{c2.wid}/chat", {"message": "What is osmosis?"})
+    assert "fallbacks" not in fake_anthropic.state["requests"][-1]  # this model has no server-side fallback
+
+
+def test_refusal_is_reported(make):
+    c = Client(make()).demo()
+    fake_anthropic.state["refuse"] = True
+    assert c.lines(f"/workspaces/{c.wid}/chat", {"message": "hi"})[-1]["code"] == "refused"
+    assert c("GET", f"/workspaces/{c.wid}/chat").json == []
+
+
+def test_photo_of_a_page_is_read(make):
+    c = Client(make()).demo()
+    up = c.c.post(f"/api/workspaces/{c.wid}/documents", headers=c.h, data={"file": (io.BytesIO(b"fake png"), "page.png")})
+    assert up.status_code == 201, up.json
+    image = fake_anthropic.state["requests"][-1]["messages"][0]["content"][0]
+    assert image["type"] == "image" and image["source"]["media_type"] == "image/png"
+
+
+def test_search_ranks_the_relevant_passage_first(make):
+    app = make(ai=False)
+    c = Client(app).demo()
+    with app.app_context():
+        texts = ["Plants make glucose by photosynthesis in chloroplasts. " * 3, "Mitochondria release energy from glucose in cells. " * 3,
+                 "The French Revolution began in 1789. " * 3]
+        doc = db.session.get(__import__("agent_learn_api.models", fromlist=["Document"]).Document,
+                             c("GET", f"/workspaces/{c.wid}/documents").json[0]["id"])
+        for t in texts:
+            doc.chunks.extend(make_chunks(t))
+        db.session.commit()
+        found = search(c.wid, "Where do cells release energy?")
+        assert "Mitochondria" in found[0]["text"]
+        assert not any("1789" in f["text"] for f in found)
+        assert search(c.wid, "the and of") == []

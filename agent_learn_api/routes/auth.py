@@ -1,164 +1,110 @@
-import random, string, jwt
+import re
+import secrets
 from datetime import datetime, timedelta, timezone
-from flask import Blueprint, request, jsonify, current_app
+
+import jwt
+from flask import Blueprint, abort, current_app, g, jsonify, request
 from flask_mail import Message
-from agent_learn_api import db, bcrypt, mail
-from agent_learn_api.models.user import User
-from agent_learn_api.models.verification_codes import VerificationCode
 
-auth_bp = Blueprint("auth", __name__)
+from agent_learn_api import bcrypt, db, mail
+from agent_learn_api.models import User, VerificationCode, utcnow
+from agent_learn_api.routes.common import body_text, signed_in, slow_down
+from agent_learn_api.seed import add_sample_course
+from agent_learn_api.utils import ai
 
-pending_requests = {}
+auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
+GUEST_HOURS = 48
 
-# --- Signup route ---
-@auth_bp.route("/signup", methods=["POST"])
+
+def _session(user, status=200):
+    expires = datetime.now(timezone.utc) + timedelta(days=5)
+    token = jwt.encode({"user_id": user.id, "exp": expires}, current_app.config["SECRET_KEY"], algorithm="HS256")
+    return jsonify(token=token, user=user.as_dict()), status
+
+
+def _password():
+    value = (request.get_json(silent=True) or {}).get("password")
+    return value if isinstance(value, str) else ""
+
+
+@auth_bp.post("/demo")
+def demo():
+    """One-click demo: a private guest account with its own copy of the sample course."""
+    slow_down("demo", 10, 3600)
+    for old in User.query.filter(User.is_guest, User.created_at < utcnow() - timedelta(hours=GUEST_HOURS)).limit(20):
+        db.session.delete(old)
+    user = User(name="Guest", email=f"guest-{secrets.token_hex(8)}@guest.invalid", is_guest=True, is_verified=True)
+    db.session.add(user)
+    db.session.flush()
+    add_sample_course(user)
+    db.session.commit()
+    return _session(user, 201)
+
+
+@auth_bp.post("/signup")
 def signup():
-    data = request.json
-    username, email, password, dob_str = (
-        data.get("username"),
-        data.get("email"),
-        data.get("password"),
-        data.get("dob"),
-    )
-
-    if not username or not email or not password or not dob_str:
-        return jsonify({"error": "All fields are required"}), 400
-
-    if User.query.filter_by(email=email).first():
-        return jsonify({"error": "Email already registered"}), 400
-
-    try:
-        dob = datetime.strptime(dob_str, "%Y-%m-%d").date()
-    except ValueError:
-        return jsonify({"error": "Invalid date format, use YYYY-MM-DD"}), 400
-
-    hashed_pw = bcrypt.generate_password_hash(password).decode("utf-8")
-
-    # Generate verification code
-    code = "".join(random.choices(string.ascii_letters + string.digits, k=6))
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
-
-    # Save verification code in DB
-    verification = VerificationCode(email=email, code=code, expires_at=expires_at)
-    db.session.add(verification)
-    db.session.commit()
-
-    # Store signup info temporarily
-    pending_requests[email] = {"username": username, "password": hashed_pw, "dob": dob}
-
-    # Send email
-    try:
-        msg = Message(
-            "Verify your Signup",
-            sender=current_app.config["MAIL_USERNAME"],
-            recipients=[email],
-        )
-        msg.body = f"Your verification code is: {code}"
-        print(msg.body)  # Debug log
-        mail.send(msg)
-    except Exception as e:
-        return jsonify({"error": f"Failed to send email: {str(e)}"}), 500
-
-    return jsonify({"message": "Verification code sent to email"}), 200
-
-
-# --- Verify route ---
-@auth_bp.route("/verify", methods=["POST"])
-def verify():
-    data = request.json
-    email, code = data.get("email"), data.get("code")
-
-    if not email or not code:
-        return jsonify({"error": "Email and code are required"}), 400
-
-    if email not in pending_requests:
-        return jsonify({"error": "No signup request found for this email"}), 400
-
-    record = VerificationCode.query.filter_by(email=email, code=code).first()
-    now = datetime.now(timezone.utc).replace(tzinfo=None)  # make naive
-    if not record or record.expires_at < now:
-        return jsonify({"error": "Invalid or expired verification code"}), 400
-
-    # Insert new user into DB
-    signup_info = pending_requests[email]
-    print(signup_info)
-    new_user = User(
-        username=signup_info["username"],
-        email=email,
-        password=signup_info["password"],
-        dob=signup_info["dob"],
-        is_verified=True,
-    )
-    db.session.add(new_user)
-
-    # Cleanup
-    db.session.delete(record)
-    db.session.commit()
-    del pending_requests[email]
-
-    return jsonify({"message": "User verified and registered successfully"}), 201
-
-
-# --- Login route ---
-@auth_bp.route("/login", methods=["POST"])
-def login():
-    data = request.json
-    email, password_entered = data.get("email"), data.get("password")
-
-    if not email or not password_entered:
-        return jsonify({"error": "All fields are required"}), 400
-
+    slow_down("signup", 10, 3600)
+    name, email = body_text("name", 80), body_text("email", 120).lower()
+    password = _password()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        abort(400, "Please enter a valid email address.")
+    if not 8 <= len(password.encode()) <= 72:
+        abort(400, "Use a password of 8 to 72 characters.")
     user = User.query.filter_by(email=email).first()
+    if user and user.is_verified:
+        abort(400, "That email already has an account. Sign in instead.")
+    user = user or User(email=email)
+    user.name, user.password = name, bcrypt.generate_password_hash(password).decode()
+    db.session.add(user)
 
-    if not user:
-        return jsonify({"error": "User not found"}), 404
+    if not current_app.config["MAIL_USERNAME"]:  # no email service set up: skip the code
+        user.is_verified = True
+        db.session.flush()
+        add_sample_course(user)
+        db.session.commit()
+        return _session(user, 201)
 
-    if not bcrypt.check_password_hash(user.password, password_entered):
-        return jsonify({"error": "Wrong password"}), 400
-
-    # Generate token
-    expiration = datetime.now(timezone.utc) + timedelta(days=5)
-    token = jwt.encode(
-        {"user_id": user.id, "exp": expiration},
-        current_app.config.get("SECRET_KEY", "dev_secret"),
-        algorithm="HS256",
-    )
-
-    return jsonify({
-        "token": token,
-        "id": user.id,
-        "username": user.username,
-        "age": user.age,
-    }), 200
-
-
-# --- ID Login route ---
-@auth_bp.route("/idlogin", methods=["POST"])
-def idlogin():
-    data = request.json
-    token = data.get("token")
-    if not token:
-        return jsonify({"error": "All fields are required"}), 400
-
+    code = f"{secrets.randbelow(10**6):06d}"
+    db.session.merge(VerificationCode(email=email, code=code, attempts=0, expires_at=utcnow() + timedelta(minutes=10)))
+    db.session.commit()
     try:
-        # Verify token
-        payload = jwt.decode(
-            token,
-            current_app.config.get("SECRET_KEY", "dev_secret"),
-            algorithms=["HS256"],
-        )
-        user_id = payload["user_id"]
-        user = User.query.get(user_id)
-    except jwt.ExpiredSignatureError:
-        return jsonify({"error": "Token expired"}), 401
-    except jwt.InvalidTokenError:
-        return jsonify({"error": "Invalid token"}), 401
+        mail.send(Message("Your Agent Learn code", sender=current_app.config["MAIL_USERNAME"], recipients=[email],
+                          body=f"Your verification code is {code}. It works for 10 minutes."))
+    except Exception:
+        current_app.logger.exception("Verification email failed")
+        abort(502, "We couldn't send the email. Please try again.")
+    return jsonify(verify=True), 200
 
-    if not user:
-        return jsonify({"error": "User not found"}), 404
 
-    return jsonify({
-        "id": user.id,
-        "username": user.username,
-        "age": user.age,
-    }), 200
+@auth_bp.post("/verify")
+def verify():
+    slow_down("verify", 20, 600)
+    email, code = body_text("email", 120).lower(), body_text("code", 10)
+    record = db.session.get(VerificationCode, email)
+    if not record or record.expires_at < utcnow() or record.attempts >= 5:
+        abort(400, "That code has expired. Please sign up again to get a new one.")
+    if not secrets.compare_digest(record.code.encode(), code.encode()):
+        record.attempts += 1
+        db.session.commit()
+        abort(400, "That code isn't right. Please check and try again.")
+    user = User.query.filter_by(email=email).first_or_404()
+    user.is_verified = True
+    db.session.delete(record)
+    add_sample_course(user)
+    db.session.commit()
+    return _session(user, 201)
+
+
+@auth_bp.post("/login")
+def login():
+    slow_down("login", 20, 600)
+    user = User.query.filter_by(email=body_text("email", 120).lower(), is_verified=True).first()
+    if not user or not user.password or not bcrypt.check_password_hash(user.password, _password()):
+        abort(400, "The email or password isn't right.")
+    return _session(user)
+
+
+@auth_bp.get("/me")
+@signed_in
+def me():
+    return jsonify(user=g.user.as_dict(), ai_enabled=ai.enabled(), web_enabled=bool(current_app.config["SERPER_API_KEY"]))

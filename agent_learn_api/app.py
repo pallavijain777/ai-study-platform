@@ -1,19 +1,18 @@
+"""Run with: python -m agent_learn_api.app"""
+import os
+import threading
+import webbrowser
+
+from waitress import serve
+
 from agent_learn_api import create_app
-from agent_learn_api.config import Config
-from agent_learn_api import socket_io
-from flask_cors import CORS
 
 app = create_app()
 
-# Enable CORS for the frontend
-CORS(
-    app,
-    resources={r"/*": {"origins": "*"}},
-    supports_credentials=True,
-    allow_headers=["Content-Type", "Authorization"],
-    methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"]
-)
-
-
 if __name__ == "__main__":
-    socket_io.run(app=app, debug=True, port=5000)
+    host, port = os.getenv("HOST", "127.0.0.1"), int(os.getenv("PORT") or 5000)
+    print(f"Agent Learn is running on http://{host}:{port}", flush=True)
+    if os.getenv("OPEN_BROWSER"):
+        threading.Timer(1, webbrowser.open, [f"http://localhost:{port}"]).start()
+    # One process: the AI spending reservation is kept in memory.
+    serve(app, host=host, port=port, threads=16, send_bytes=1)
