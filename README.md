@@ -1,4 +1,7 @@
-# Agent Learn
+# Agent Learn: AI-Powered EdTech Platform
+### _Multi-agent learning system built with Python, LangGraph, Claude and React_
+
+![Agent Learn: tutor, documents, quiz, mind map, notes and web agents](docs/banner.svg)
 
 Turn any document into a course that adapts to the learner. A team of AI agents teaches the material, tests each learner, and gives them more practice on what they got wrong.
 
