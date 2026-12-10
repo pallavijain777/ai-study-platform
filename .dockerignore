@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+.venv
+data
+indexes
+generated_docs
+tests
+docs
+**/__pycache__
+**/*.pyc
+agent_learn_api/agent-learn-venv
+agent-learn-ui/node_modules
+agent-learn-ui/dist

@@ -3,6 +3,8 @@
 
 ![Agent Learn: tutor, documents, quiz, mind map, notes and web agents](docs/banner.svg)
 
+**Live demo: [agentlearn.pallavijain.com](https://agentlearn.pallavijain.com)** (one click, no sign-up)
+
 Turn any document into a course that adapts to the learner. A team of AI agents teaches the material, tests each learner, and gives them more practice on what they got wrong.
 
 ## What it does
@@ -54,5 +56,15 @@ cd agent-learn-ui && npm run dev                # UI on port 3200, reloads as yo
 ```
 
 All settings are described in `.env.example`. The model is set by `AI_MODEL` (default `claude-sonnet-5-5`); every call uses structured outputs where a fixed shape is needed, streams chat answers, and opts in to server-side fallbacks on models that support them. In production, set `SECRET_KEY` and `DATABASE_URL`, and run a single process, because the spending limit is tracked in memory.
+
+## Hosting
+
+It runs on Azure Container Apps as one container (the Flask API also serves the built React app), scaling to zero when idle, with Postgres on Neon. `Dockerfile` builds the image; `infra/deploy/azure_deploy.ps1` deploys it from settings in a git-ignored `.env.deploy` (`AZURE_SUBSCRIPTION_ID`, `DATABASE_URL`, `SECRET_KEY`, `ANTHROPIC_API_KEY`). Keep it at one copy, because the spending limit is tracked in memory.
+
+```
+docker build -t ghcr.io/<you>/agent-learn:<tag> . && docker push ghcr.io/<you>/agent-learn:<tag>
+powershell -File infra/deploy/azure_deploy.ps1 -Tag <tag> -Check   # validate only
+powershell -File infra/deploy/azure_deploy.ps1 -Tag <tag>
+```
 
 Built by [Pallavi Jain](https://pallavijain.com), AI Architect & Engineer.

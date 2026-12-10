@@ -1,0 +1,82 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Agent Learn on Azure Container Apps: one container, scale 0..1, in an existing Consumption environment."
+  },
+  "parameters": {
+    "location": { "type": "string", "defaultValue": "eastus2" },
+    "appName": { "type": "string", "defaultValue": "agent-learn" },
+    "environmentName": { "type": "string", "metadata": { "description": "Existing Container Apps environment in the same resource group." } },
+    "image": { "type": "string" },
+    "databaseUrl": { "type": "securestring" },
+    "secretKey": { "type": "securestring" },
+    "anthropicApiKey": { "type": "securestring", "defaultValue": "" },
+    "aiModel": { "type": "string", "defaultValue": "claude-sonnet-5-5" },
+    "dailyBudgetUsd": { "type": "string", "defaultValue": "1.0" },
+    "customDomain": { "type": "string", "defaultValue": "agentlearn.pallavijain.com", "metadata": { "description": "Custom hostname (CNAME + asuid TXT in DNS). Empty for none." } },
+    "certificateName": { "type": "string", "defaultValue": "agentlearn-pallavijain-com", "metadata": { "description": "Managed certificate in the environment for customDomain." } }
+  },
+  "variables": {
+    "hasKey": "[not(empty(parameters('anthropicApiKey')))]",
+    "baseSecrets": [
+      { "name": "database-url", "value": "[parameters('databaseUrl')]" },
+      { "name": "secret-key", "value": "[parameters('secretKey')]" }
+    ],
+    "keySecret": [ { "name": "anthropic-api-key", "value": "[parameters('anthropicApiKey')]" } ],
+    "baseEnv": [
+      { "name": "DATABASE_URL", "secretRef": "database-url" },
+      { "name": "SECRET_KEY", "secretRef": "secret-key" },
+      { "name": "AI_MODEL", "value": "[parameters('aiModel')]" },
+      { "name": "DAILY_AI_BUDGET_USD", "value": "[parameters('dailyBudgetUsd')]" }
+    ],
+    "keyEnv": [ { "name": "ANTHROPIC_API_KEY", "secretRef": "anthropic-api-key" } ]
+  },
+  "resources": [
+    {
+      "type": "Microsoft.App/containerApps",
+      "apiVersion": "2024-03-01",
+      "name": "[parameters('appName')]",
+      "location": "[parameters('location')]",
+      "tags": { "app": "agent-learn" },
+      "properties": {
+        "managedEnvironmentId": "[resourceId('Microsoft.App/managedEnvironments', parameters('environmentName'))]",
+        "configuration": {
+          "activeRevisionsMode": "Single",
+          "ingress": { "external": true, "targetPort": 8000, "transport": "auto", "allowInsecure": false, "customDomains": "[if(empty(parameters('customDomain')), createArray(), createArray(createObject('name', parameters('customDomain'), 'bindingType', 'SniEnabled', 'certificateId', resourceId('Microsoft.App/managedEnvironments/managedCertificates', parameters('environmentName'), parameters('certificateName')))))]" },
+          "secrets": "[if(variables('hasKey'), concat(variables('baseSecrets'), variables('keySecret')), variables('baseSecrets'))]"
+        },
+        "template": {
+          "containers": [
+            {
+              "name": "app",
+              "image": "[parameters('image')]",
+              "resources": { "cpu": "[json('0.5')]", "memory": "1Gi" },
+              "env": "[if(variables('hasKey'), concat(variables('baseEnv'), variables('keyEnv')), variables('baseEnv'))]",
+              "probes": [
+                {
+                  "type": "Readiness",
+                  "httpGet": { "path": "/", "port": 8000 },
+                  "initialDelaySeconds": 1,
+                  "periodSeconds": 2,
+                  "failureThreshold": 30
+                }
+              ]
+            }
+          ],
+          "scale": {
+            "minReplicas": 0,
+            "maxReplicas": 1,
+            "rules": [ { "name": "http", "http": { "metadata": { "concurrentRequests": "30" } } } ]
+          }
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "url": {
+      "type": "string",
+      "value": "[concat('https://', reference(resourceId('Microsoft.App/containerApps', parameters('appName')), '2024-03-01').configuration.ingress.fqdn)]"
+    }
+  }
+}
