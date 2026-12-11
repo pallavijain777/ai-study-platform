@@ -5,6 +5,7 @@ import { Loading } from "./components/ui";
 import { useSession } from "./lib/session";
 import { Login, Signup, Verify } from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
+import Demo from "./pages/Demo";
 import Landing from "./pages/Landing";
 
 const Tutor = lazy(() => import("./pages/Tutor"));
@@ -60,6 +61,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
+      <Route path="/demo/:course" element={<Demo />} />
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
       <Route path="/verify" element={<Verify />} />

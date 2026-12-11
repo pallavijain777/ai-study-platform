@@ -35,7 +35,7 @@ export function SessionProvider({ children }) {
 }
 
 /** Opens a sample course ("training" or "school"), as a guest when nobody is signed in. */
-export function useDemo(navigate, course = "training") {
+export function useDemo(navigate, course = "training", replace = false) {
   const { user, signIn } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,8 +44,9 @@ export function useDemo(navigate, course = "training") {
     setError("");
     try {
       if (!user) await signIn("demo");
+      if (!["training", "school"].includes(course)) return navigate("/app", { replace: true }); // to upload their own file
       const sample = await api.post(`/workspaces/samples/${course}`);
-      navigate(`/w/${sample.id}/progress`);
+      navigate(`/w/${sample.id}/progress`, { replace });
     } catch (e) {
       setError(e);
       setBusy(false);
