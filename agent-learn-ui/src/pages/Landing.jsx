@@ -19,8 +19,8 @@ const STEPS = [
   [RefreshCw, "Adapt", "Weak topics come back until they're strong."],
 ];
 const USES = [
-  [Users, "Employee training", "Turn policies and manuals into onboarding and compliance courses with scored quizzes."],
-  [GraduationCap, "Schools and tutors", "Give each student a patient tutor and practice that targets their weak topics."],
+  [Users, "Employee training", "Turn policies and manuals into onboarding and compliance courses with scored quizzes.", "training", "Open the security course"],
+  [GraduationCap, "Schools and tutors", "Give each student a patient tutor and practice that targets their weak topics.", "school", "Open the biology course"],
   [Layers, "Course creators", "Turn existing content into revision material, ready to check and share."],
 ];
 const MOCK = [
@@ -28,11 +28,11 @@ const MOCK = [
   { id: "2", agent: "quiz", label: "Writing 5 questions", status: "running" },
 ];
 
-function DemoButton() {
-  const { start, busy, error } = useDemo(useNavigate());
+function DemoButton({ course = "training", className = "btn btn-primary", children = "Try the training demo" }) {
+  const { start, busy, error } = useDemo(useNavigate(), course);
   return (
     <div>
-      <button className="btn btn-primary" onClick={start} disabled={busy}>{busy && <Spinner />} Try as a student {!busy && <ArrowRight size={16} />}</button>
+      <button className={className} onClick={start} disabled={busy}>{busy && <Spinner />} {children} {!busy && <ArrowRight size={16} />}</button>
       {error && <div className="mt-2"><ErrorNote>{error}</ErrorNote></div>}
     </div>
   );
@@ -43,11 +43,11 @@ function Mock() {
     <div className="card overflow-hidden shadow-xl shadow-ink/5" aria-hidden>
       <div className="flex items-center gap-1.5 border-b border-line bg-soft px-4 py-2.5">
         {[1, 2, 3].map((i) => <span key={i} className="h-2.5 w-2.5 rounded-full bg-line" />)}
-        <span className="ml-3 text-xs text-muted">Cell Biology · Tutor</span>
+        <span className="ml-3 text-xs text-muted">Security Onboarding · Tutor</span>
         <span className="label ml-auto !text-[10px]">Illustration</span>
       </div>
       <div className="p-5">
-        <div className="ml-auto w-fit rounded-xl rounded-br-sm bg-navy px-3.5 py-2 text-[13px] text-white">Quiz me on cell division</div>
+        <div className="ml-auto w-fit rounded-xl rounded-br-sm bg-navy px-3.5 py-2 text-[13px] text-white">Quiz me on phishing</div>
         <div className="mt-5"><AgentMap steps={MOCK} /></div>
         <div className="mt-5 border-t border-line pt-4"><StepList steps={MOCK} /></div>
       </div>
@@ -83,8 +83,8 @@ export default function Landing() {
             <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium"><Waypoints size={13} className="text-brand" /> AI training and learning platform</span>
             <h1 className="mt-5 text-4xl font-semibold leading-[1.12] tracking-tight text-ink sm:text-[42px]">Turn any document into a course that adapts.</h1>
             <p className="mt-5 max-w-lg text-[17px] leading-relaxed">A team of AI agents teaches your material, tests each learner, and gives them more practice on exactly what they got wrong.</p>
-            <div className="mt-8 flex flex-wrap gap-3"><DemoButton /><Link to="/signup" className="btn btn-ghost">Create free account</Link></div>
-            <p className="mt-4 text-xs text-muted">The demo opens a ready-made course. No signup needed.</p>
+            <div className="mt-8 flex flex-wrap gap-3"><DemoButton /><DemoButton course="school" className="btn btn-ghost">Try as a student</DemoButton></div>
+            <p className="mt-4 text-xs text-muted">Each demo opens a ready-made course. No signup needed, or <Link to="/signup" className="font-medium text-ink hover:underline">create a free account</Link>.</p>
           </div>
           <Mock />
         </div>
@@ -121,18 +121,19 @@ export default function Landing() {
       <section id="uses" className="mx-auto max-w-6xl scroll-mt-16 px-6 py-20">
         <h2 className="text-2xl font-semibold tracking-tight text-ink">Who it's for</h2>
         <div className="mt-8 grid gap-5 md:grid-cols-3">
-          {USES.map(([Icon, title, body]) => (
+          {USES.map(([Icon, title, body, course, label]) => (
             <div key={title} className="card p-6">
               <Icon size={20} className="text-brand" />
               <h3 className="mt-4 font-semibold text-ink">{title}</h3>
               <p className="mt-1.5 text-sm leading-relaxed">{body}</p>
+              {course && <div className="mt-4"><DemoButton course={course} className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-ink hover:underline">{label}</DemoButton></div>}
             </div>
           ))}
         </div>
         <div className="mt-12 flex flex-wrap items-center justify-between gap-6 rounded-xl border border-line bg-paper p-8">
           <div>
             <h2 className="text-xl font-semibold tracking-tight text-ink">See it work in one click</h2>
-            <p className="mt-1 text-sm">Open the sample course and take an adaptive quiz.</p>
+            <p className="mt-1 text-sm">Open a security course made from a company policy, and take an adaptive quiz.</p>
           </div>
           <DemoButton />
         </div>

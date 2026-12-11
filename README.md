@@ -3,6 +3,8 @@
 
 ![Agent Learn: tutor, documents, quiz, mind map, notes and web agents](docs/banner.svg)
 
+[![Tests](https://github.com/pallavijain777/ai-study-platform/actions/workflows/tests.yml/badge.svg)](https://github.com/pallavijain777/ai-study-platform/actions/workflows/tests.yml)
+
 **Live demo: [agentlearn.pallavijain.com](https://agentlearn.pallavijain.com)** (one click, no sign-up)
 
 Turn any document into a course that adapts to the learner. A team of AI agents teaches the material, tests each learner, and gives them more practice on what they got wrong.
@@ -14,7 +16,7 @@ Turn any document into a course that adapts to the learner. A team of AI agents 
 - **Live agent view.** See which agent takes a question, each step it runs and how long it takes.
 - **Progress dashboard.** Mastery by topic, score trend and what to study next.
 - **Answers with sources.** The documents agent answers from uploaded material and cites the passages it used.
-- **One-click demo.** Visitors get a private copy of a sample course without signing up.
+- **One-click demo.** Visitors get a private copy of two sample courses without signing up: security training built from a company policy, and school biology.
 - **Spending limit.** A daily AI budget ($3 by default) and per-user limits pause AI features before costs run away. When several visitors use the AI at once, calls wait for a turn.
 
 ## Run it on Windows
@@ -24,7 +26,7 @@ You need Python 3.10 or newer and Node.js 20.19 or newer.
 1. Double-click `start.bat`. The first run installs everything, then your browser opens.
 2. To turn on live AI, put your Anthropic API key after `ANTHROPIC_API_KEY=` in `.env` and start it again.
 
-Without a key, the sample course, its quizzes and the progress page still work.
+Without a key, the sample courses, their quizzes and the progress page still work.
 
 ## How it works
 
@@ -44,6 +46,7 @@ React app ── HTTP, streamed steps and text ── Flask API ── LangGraph
 | `agent_learn_api/utils/study.py` | Quiz generation, mastery scores and adaptive selection |
 | `agent_learn_api/utils/ai.py` | The only path to Claude, with budget and usage limits |
 | `agent_learn_api/routes/` | API routes |
+| `agent_learn_api/samples/` | The two sample courses |
 | `agent-learn-ui/src/` | React app |
 | `tests/` | Tests that run against a simulated Anthropic API |
 
@@ -54,6 +57,8 @@ React app ── HTTP, streamed steps and text ── Flask API ── LangGraph
 cd agent-learn-ui && npm run dev                # UI on port 3200, reloads as you edit
 .venv\Scripts\python -m pytest tests            # needs: pip install pytest
 ```
+
+GitHub runs the same tests and builds the UI and the Docker image on every push to main and every pull request (`.github/workflows/tests.yml`).
 
 All settings are described in `.env.example`. The model is set by `AI_MODEL` (default `claude-sonnet-5-5`); every call uses structured outputs where a fixed shape is needed, streams chat answers, and opts in to server-side fallbacks on models that support them. In production, set `SECRET_KEY` and `DATABASE_URL`, and run a single process, because the spending limit is tracked in memory.
 

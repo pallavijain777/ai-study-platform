@@ -1,8 +1,9 @@
-from flask import Blueprint, g, jsonify
+from flask import Blueprint, abort, g, jsonify
 
 from agent_learn_api import db
 from agent_learn_api.models import Quiz, Workspace, iso
 from agent_learn_api.routes.common import body_text, my_workspace, signed_in
+from agent_learn_api.samples import COURSES, open_sample_course
 from agent_learn_api.utils.study import mastery
 
 workspace_bp = Blueprint("workspace", __name__, url_prefix="/workspaces")
@@ -33,6 +34,16 @@ def create_workspace():
     db.session.add(ws)
     db.session.commit()
     return jsonify(_summary(ws)), 201
+
+
+@workspace_bp.post("/samples/<key>")
+@signed_in
+def open_sample(key):
+    if key not in COURSES:
+        abort(404, "Sample course not found.")
+    ws = open_sample_course(g.user, key)
+    db.session.commit()
+    return jsonify(_summary(ws))
 
 
 @workspace_bp.get("/<int:workspace_id>")

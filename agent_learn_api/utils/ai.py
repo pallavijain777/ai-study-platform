@@ -64,7 +64,7 @@ def _metered(user_id: int, kind: str, input_tokens: int, max_output: int):
     """Reserve the worst-case cost, run the call, then record what it really used."""
     cfg = current_app.config
     if not enabled():
-        raise AIUnavailable("Live AI isn't switched on for this site yet. The sample course, quizzes and progress still work.", "ai_off")
+        raise AIUnavailable("Live AI isn't switched on for this site yet. The sample courses, quizzes and progress still work.", "ai_off")
     price_in, price_out = _prices()
     worst = (input_tokens * price_in + max_output * price_out) / 1e6
     start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)

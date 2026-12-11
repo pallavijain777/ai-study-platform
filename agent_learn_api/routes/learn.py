@@ -1,5 +1,6 @@
 """Chat, documents, course builder, notes, flashcards, mind maps and quizzes."""
 import io
+import re
 from pathlib import Path
 
 from flask import Blueprint, abort, g, jsonify, request, send_file
@@ -26,7 +27,8 @@ def get_chat(wid):
 @signed_in
 def send_chat(wid):
     ws, text, user_id = my_workspace(wid), body_text("message", 4000), g.user.id
-    history = [("human" if m.role == "user" else "ai", m.content[:3000]) for m in ws.messages[-8:]]
+    # Citation numbers are dropped, because [1] in an old answer isn't passage [1] of the next one.
+    history = [("human", m.content[:3000]) if m.role == "user" else ("ai", re.sub(r" ?\[\d+\]", "", m.content)[:3000]) for m in ws.messages[-8:]]
     subject = ws.name
 
     def events():

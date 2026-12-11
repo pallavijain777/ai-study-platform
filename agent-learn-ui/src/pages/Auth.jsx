@@ -104,7 +104,7 @@ export function Signup() {
     if (res.verify) navigate("/verify", { state: { email: v.email } });
   };
   return (
-    <Layout title="Create your account" sub="Free. It comes with a sample course to explore.">
+    <Layout title="Create your account" sub="Free. It comes with two sample courses to explore.">
       <Form
         button="Create account"
         onSubmit={submit}

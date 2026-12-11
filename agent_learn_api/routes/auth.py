@@ -9,7 +9,7 @@ from flask_mail import Message
 from agent_learn_api import bcrypt, db, mail
 from agent_learn_api.models import User, VerificationCode, utcnow
 from agent_learn_api.routes.common import body_text, signed_in, slow_down
-from agent_learn_api.seed import add_sample_course
+from agent_learn_api.samples import add_sample_courses
 from agent_learn_api.utils import ai
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -29,14 +29,14 @@ def _password():
 
 @auth_bp.post("/demo")
 def demo():
-    """One-click demo: a private guest account with its own copy of the sample course."""
+    """One-click demo: a private guest account with its own copy of the sample courses."""
     slow_down("demo", 10, 3600)
     for old in User.query.filter(User.is_guest, User.created_at < utcnow() - timedelta(hours=GUEST_HOURS)).limit(20):
         db.session.delete(old)
     user = User(name="Guest", email=f"guest-{secrets.token_hex(8)}@guest.invalid", is_guest=True, is_verified=True)
     db.session.add(user)
     db.session.flush()
-    add_sample_course(user)
+    add_sample_courses(user)
     db.session.commit()
     return _session(user, 201)
 
@@ -60,7 +60,7 @@ def signup():
     if not current_app.config["MAIL_USERNAME"]:  # no email service set up: skip the code
         user.is_verified = True
         db.session.flush()
-        add_sample_course(user)
+        add_sample_courses(user)
         db.session.commit()
         return _session(user, 201)
 
@@ -90,7 +90,7 @@ def verify():
     user = User.query.filter_by(email=email).first_or_404()
     user.is_verified = True
     db.session.delete(record)
-    add_sample_course(user)
+    add_sample_courses(user)
     db.session.commit()
     return _session(user, 201)
 

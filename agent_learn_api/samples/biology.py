@@ -1,13 +1,10 @@
-"""The ready-made Cell Biology course every guest and new account gets. Needs no AI calls."""
-import random
-from datetime import timedelta
+"""The school sample: a short Cell Biology course."""
+from agent_learn_api.samples.tree import node
 
-from agent_learn_api import db
-from agent_learn_api.models import Chunk, Deck, Document, MindMap, Note, Question, Quiz, Workspace, utcnow
-
+NAME = "Cell Biology"
 S, P, R, D, G = "Cell structure", "Photosynthesis", "Cellular respiration", "Cell division", "Genetics"
 
-# topic, difficulty, question, correct answer, wrong answers, explanation
+# title, days ago, marks (1 = right), then questions: topic, difficulty, question, correct answer, wrong answers, explanation
 QUIZZES = [
     ("Starter check", 9, "10001", [
         (S, "easy", "Which part of the cell contains most of its DNA?", "Nucleus", ["Ribosome", "Cell membrane", "Vacuole"], "In plant and animal cells, the nucleus holds the chromosomes, which are made of DNA."),
@@ -51,7 +48,9 @@ BANK = [
     (G, "hard", "An organism with two different alleles for a gene is called...", "Heterozygous", ["Homozygous", "Haploid", "Identical"], "Hetero means different. Homozygous means both alleles are the same."),
 ]
 
-NOTES = """## Cell structure
+FILENAME = "cell-biology-basics.txt"
+NOTES_TITLE = "Cell Biology basics"
+NOTES = DOCUMENT = """## Cell structure
 All living things are made of cells. The **nucleus** holds DNA, the **cell membrane** controls what goes in and out, **mitochondria** release energy and **ribosomes** make proteins. Plant cells also have a **cell wall**, a large **vacuole** and, in green parts, **chloroplasts**.
 
 ## Photosynthesis
@@ -80,6 +79,7 @@ Remember the phases of mitosis as **PMAT**: prophase, metaphase, anaphase, telop
 A **gene** is a section of DNA. Versions of the same gene are called **alleles**. A dominant allele shows its effect with one copy, while a recessive allele needs two. In DNA, A pairs with T, and C pairs with G.
 """
 
+CARDS_TITLE = "Cell Biology essentials"
 CARDS = [
     (S, "Nucleus", "The part of a plant or animal cell that contains its DNA and controls its activities."),
     (S, "What three things do plant cells have that animal cells don't?", "A cell wall, a large permanent vacuole and, in green parts, chloroplasts."),
@@ -95,49 +95,11 @@ CARDS = [
     (G, "DNA base pairs", "A pairs with T. C pairs with G."),
 ]
 
-
-def _node(label, *children):
-    return {"label": label, "children": [c if isinstance(c, dict) else {"label": c, "children": []} for c in children]}
-
-
-MAP = _node(
+MAP = node(
     "Cell Biology",
-    _node(S, "Nucleus", "Cell membrane", _node("Plant cells only", "Cell wall", "Chloroplasts")),
-    _node(P, "Happens in chloroplasts", "Makes glucose and oxygen", _node("Limiting factors", "Light", "Carbon dioxide", "Temperature")),
-    _node(R, _node("Aerobic", "Uses oxygen", "Most ATP"), _node("Anaerobic", "Lactic acid", "Ethanol in yeast")),
-    _node(D, _node("Mitosis", "2 identical cells"), _node("Meiosis", "4 different cells")),
-    _node(G, "DNA and genes", "Alleles", "A–T and C–G pairs"),
+    node(S, "Nucleus", "Cell membrane", node("Plant cells only", "Cell wall", "Chloroplasts")),
+    node(P, "Happens in chloroplasts", "Makes glucose and oxygen", node("Limiting factors", "Light", "Carbon dioxide", "Temperature")),
+    node(R, node("Aerobic", "Uses oxygen", "Most ATP"), node("Anaerobic", "Lactic acid", "Ethanol in yeast")),
+    node(D, node("Mitosis", "2 identical cells"), node("Meiosis", "4 different cells")),
+    node(G, "DNA and genes", "Alleles", "A–T and C–G pairs"),
 )
-
-
-def _question(row, workspace_id, seed, **extra):
-    topic, level, text, answer, wrong, why = row
-    options = [answer, *wrong]
-    random.Random(seed).shuffle(options)
-    return Question(type="mcq", topic=topic, difficulty=level, text=text, options=options, answer=answer,
-                    explanation=why, workspace_id=workspace_id, **extra)
-
-
-def add_sample_course(user):
-    """Adds the course to the session. The quiz history is sample data and is labelled that way in the app."""
-    now = utcnow()
-    ws = Workspace(name="Cell Biology", is_sample=True, user_id=user.id)
-    db.session.add(ws)
-    db.session.flush()
-    plain = NOTES.replace("## ", "").replace("**", "")
-    ws.documents.append(Document(filename="cell-biology-basics.txt", mime="text/plain", data=plain.encode(), text=plain, chars=len(plain),
-                                 chunks=[Chunk(text=part.strip()) for part in NOTES.replace("**", "").split("## ") if part.strip()]))
-    ws.notes.append(Note(title="Cell Biology basics", content=NOTES))
-    ws.decks.append(Deck(title="Cell Biology essentials", cards=[{"topic": t, "front": f, "back": b} for t, f, b in CARDS]))
-    ws.mindmaps.append(MindMap(title="Cell Biology", tree=MAP))
-    for title, days_ago, marks, rows in QUIZZES:
-        when = now - timedelta(days=days_ago)
-        quiz = Quiz(title=title, workspace_id=ws.id, created_at=when, submitted_at=when, score=100 * marks.count("1") // len(marks))
-        for i, (row, mark) in enumerate(zip(rows, marks)):
-            right = mark == "1"
-            quiz.questions.append(_question(row, ws.id, i + days_ago, position=i, answered_at=when, is_correct=right,
-                                            given_answer=row[3] if right else row[4][0]))
-        db.session.add(quiz)
-    for i, row in enumerate(BANK):
-        db.session.add(_question(row, ws.id, i))
-    return ws

@@ -12,6 +12,11 @@ const OPEN = {
   notes: (id) => [`notes?open=${id}`, "Read the notes"],
 };
 
+const SAMPLE_IDEAS = {
+  "Security Onboarding": ["I clicked a link in a strange email. What now?", "Quiz me on phishing", "What does the policy say about AI tools?", "Draw a mind map of reporting incidents"],
+  "Cell Biology": ["Explain respiration with a simple example", "Quiz me on cell division", "Draw a mind map of genetics", "What does my material say about ATP?"],
+};
+
 function Source({ s }) {
   return (
     <details className="max-w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs open:w-full">
@@ -83,9 +88,8 @@ export default function Tutor() {
 
   if (loadError) return <ErrorNote>{loadError}</ErrorNote>;
   if (!messages || !ws) return <Loading />;
-  const ideas = ws.is_sample
-    ? ["Explain respiration with a simple example", "Quiz me on cell division", "Draw a mind map of genetics", "What does my material say about ATP?"]
-    : [`Explain the basics of ${ws.name}`, `Quiz me on ${ws.name}`, `Draw a mind map of ${ws.name}`, `Write notes on ${ws.name}`];
+  const ideas = (ws.is_sample && SAMPLE_IDEAS[ws.name])
+    || [`Explain the basics of ${ws.name}`, `Quiz me on ${ws.name}`, `Draw a mind map of ${ws.name}`, `Write notes on ${ws.name}`];
   const shown = live ? [...messages, { id: "live", role: "user", content: live.question }] : messages;
 
   return (
@@ -113,7 +117,7 @@ export default function Tutor() {
         </div>
         <div className="sticky bottom-0 space-y-2 bg-paper pb-4 pt-2">
           <ErrorNote>{error}</ErrorNote>
-          {!ai && <p className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">Live AI isn't switched on yet. Quizzes, flashcards, notes and progress in the sample course all work.</p>}
+          {!ai && <p className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">Live AI isn't switched on yet. Quizzes, flashcards, notes and progress in the sample courses all work.</p>}
           <form onSubmit={(e) => { e.preventDefault(); ask(text); }} className="card flex items-end gap-2 p-2 focus-within:border-brand">
             <textarea
               rows={1} value={text} disabled={!ai} maxLength={4000} aria-label="Your question" placeholder="Ask a question, or say “quiz me”"

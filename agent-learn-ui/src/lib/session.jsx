@@ -34,8 +34,8 @@ export function SessionProvider({ children }) {
   return <Session.Provider value={{ ...state, signIn, signOut }}>{children}</Session.Provider>;
 }
 
-/** Opens the sample course as a guest, or goes straight there when already signed in. */
-export function useDemo(navigate) {
+/** Opens a sample course ("training" or "school"), as a guest when nobody is signed in. */
+export function useDemo(navigate, course = "training") {
   const { user, signIn } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,9 +44,8 @@ export function useDemo(navigate) {
     setError("");
     try {
       if (!user) await signIn("demo");
-      const all = await api.get("/workspaces/");
-      const sample = all.find((w) => w.is_sample);
-      navigate(sample ? `/w/${sample.id}/progress` : "/app");
+      const sample = await api.post(`/workspaces/samples/${course}`);
+      navigate(`/w/${sample.id}/progress`);
     } catch (e) {
       setError(e);
       setBusy(false);

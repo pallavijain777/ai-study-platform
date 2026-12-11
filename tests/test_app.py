@@ -8,6 +8,7 @@ from werkzeug.serving import make_server
 from agent_learn_api import create_app, db
 from agent_learn_api.models import AIUsage, Question, User
 from agent_learn_api.routes import common
+from agent_learn_api.samples import COURSES
 from agent_learn_api.utils import ai
 from agent_learn_api.utils.documents import PART, make_chunks, material, parts, search
 from tests import fake_anthropic
@@ -40,9 +41,9 @@ class Client:
     def lines(self, path, body=None):
         return [json.loads(x) for x in self("POST", path, body).get_data(as_text=True).splitlines()]
 
-    def demo(self):
+    def demo(self, course="Cell Biology"):
         self.h = {"Authorization": "Bearer " + self("POST", "/auth/demo").json["token"]}
-        self.wid = self("GET", "/workspaces/").json[0]["id"]
+        self.wid = next(w["id"] for w in self("GET", "/workspaces/").json if w["name"] == course)
         return self
 
 
@@ -58,6 +59,38 @@ def test_demo_works_without_ai(make):
     assert not any(k in quiz["questions"][0] for k in ("answer", "explanation", "is_correct"))
     assert c("GET", f"/workspaces/{c.wid}/chat").json == []
     assert c.lines(f"/workspaces/{c.wid}/chat", {"message": "hi"})[-1]["code"] == "ai_off"
+
+
+def test_training_sample_works_without_ai(make):
+    c = Client(make(ai=False)).demo("Security Onboarding")
+    p = c("GET", f"/workspaces/{c.wid}/progress").json
+    assert [s["score"] for s in p["scores"]] == [60, 40, 80]
+    assert {t["topic"]: t["percent"] for t in p["topics"]} == {
+        "Handling data": 0, "Reporting incidents": 33, "Phishing": 67, "Devices and travel": 100, "Passwords and sign-in": 100}
+    assert c("POST", f"/workspaces/{c.wid}/quizzes", {"adaptive": True}).json["focus"] == ["Handling data", "Reporting incidents", "Phishing"]
+    doc = c("GET", f"/workspaces/{c.wid}/documents").json[0]
+    assert c("GET", f"/documents/{doc['id']}/file").data.startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("course", COURSES.values(), ids=COURSES)
+def test_sample_content_is_consistent(course):
+    rows = [row for *_, rows in course.QUIZZES for row in rows] + course.BANK
+    topics = {row[0] for row in rows}
+    assert len({row[2] for row in rows}) == len(rows)  # no question appears twice
+    for topic, level, text, answer, wrong, why in rows:
+        assert level in ("easy", "medium", "hard") and why and len({answer, *wrong}) == 4, text
+    assert {t for t, _, _ in course.CARDS} == topics == {b["label"] for b in course.MAP["children"]}
+    assert all(f"## {t}\n" in course.DOCUMENT and f"## {t}\n" in course.NOTES for t in topics)
+
+
+def test_sample_opens_again_after_deletion(make):
+    c = Client(make(ai=False)).demo("Security Onboarding")
+    assert c("POST", "/workspaces/samples/training").json["id"] == c.wid
+    c("DELETE", f"/workspaces/{c.wid}")
+    again = c("POST", "/workspaces/samples/training").json
+    assert again["name"] == "Security Onboarding" and again["quizzes"] == 3
+    assert len(c("GET", "/workspaces/").json) == 2
+    assert c("POST", "/workspaces/samples/nothing").status_code == 404
 
 
 def test_adaptive_never_runs_dry_without_ai(make):
@@ -112,6 +145,16 @@ def test_each_agent_answers_with_a_trace(make, text, agent, kind):
     assert len(c("GET", f"/workspaces/{c.wid}/chat").json) == 2
     if agent == "documents":
         assert m["sources"][0]["filename"] == "cell-biology-basics.txt"
+
+
+def test_old_citation_numbers_are_not_sent_again(make):
+    c = Client(make()).demo()
+    first = c.lines(f"/workspaces/{c.wid}/chat", {"message": "What does my document say about energy?"})[-1]["message"]
+    assert "[1]" in first["content"]
+    c.lines(f"/workspaces/{c.wid}/chat", {"message": "What does my document say about DNA?"})
+    turns = fake_anthropic.state["requests"][-1]["messages"]
+    assert [t["role"] for t in turns] == ["user", "assistant", "user"]
+    assert "[1]" not in turns[1]["content"] and "[1]" in turns[2]["content"]
 
 
 def test_upload_to_course(make):
