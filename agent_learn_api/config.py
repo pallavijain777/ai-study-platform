@@ -42,8 +42,8 @@ class Config:
     AI_MODEL = os.getenv("AI_MODEL") or "claude-sonnet-5-5"
     SERPER_API_KEY = os.getenv("SERPER_API_KEY") or None
 
-    DAILY_AI_BUDGET_USD = float(os.getenv("DAILY_AI_BUDGET_USD") or 1.0)
-    GUEST_DAILY_AI_CALLS = int(os.getenv("GUEST_DAILY_AI_CALLS") or 25)
+    DAILY_AI_BUDGET_USD = float(os.getenv("DAILY_AI_BUDGET_USD") or 3.0)
+    GUEST_DAILY_AI_CALLS = int(os.getenv("GUEST_DAILY_AI_CALLS") or 40)
     USER_DAILY_AI_CALLS = int(os.getenv("USER_DAILY_AI_CALLS") or 150)
     # USD per million tokens. Empty = the price of AI_MODEL from the table in utils/ai.py
     AI_PRICE_INPUT = float(os.getenv("AI_PRICE_INPUT") or 0) or None

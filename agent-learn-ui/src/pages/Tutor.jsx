@@ -75,7 +75,7 @@ export default function Tutor() {
       });
       setMessages((m) => [...m, { id: `q${done.message.id}`, role: "user", content: question }, done.message]);
     } catch (err) {
-      setError(err.message);
+      setError(err);
       setText(question);
     }
     setLive(null);

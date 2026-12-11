@@ -9,13 +9,13 @@ Turn any document into a course that adapts to the learner. A team of AI agents 
 
 ## What it does
 
-- **Course from one upload.** Add a PDF, Word file, text file or photo of a page. The agents write notes, flashcards, a mind map and a first quiz.
-- **Adaptive quizzes.** Each practice quiz targets the learner's weakest topics at a suitable difficulty, and explains every answer.
+- **Course from one upload.** Add a PDF, Word file, text file or photo of a page. The agents write notes, flashcards, a mind map and a first quiz. Long documents are read in parts, so the course covers all of the text, up to 250,000 characters.
+- **Adaptive quizzes.** Each practice quiz targets the learner's weakest topics at a suitable difficulty, and explains every answer. Questions come from the uploaded material, and the app says so when a topic isn't covered by it.
 - **Live agent view.** See which agent takes a question, each step it runs and how long it takes.
 - **Progress dashboard.** Mastery by topic, score trend and what to study next.
 - **Answers with sources.** The documents agent answers from uploaded material and cites the passages it used.
 - **One-click demo.** Visitors get a private copy of a sample course without signing up.
-- **Spending limit.** A daily AI budget and per-user limits pause AI features before costs run away.
+- **Spending limit.** A daily AI budget ($3 by default) and per-user limits pause AI features before costs run away. When several visitors use the AI at once, calls wait for a turn.
 
 ## Run it on Windows
 

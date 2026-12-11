@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Brand, ThemeToggle } from "./ui";
+import { Brand, HireLink, ThemeToggle } from "./ui";
 
 const TABS = [
   ["progress", "Progress", BarChart3],
@@ -49,7 +49,11 @@ export default function Shell({ children }) {
           ))}
         </div>
       )}
-      <div className="mt-auto">
+      <div className="mt-auto space-y-3">
+        <div className="px-2.5 text-xs">
+          <p className="text-muted">Built by Pallavi Jain. Need an AI product like this?</p>
+          <HireLink className="mt-1 font-semibold text-brand-ink hover:underline" />
+        </div>
         {user.is_guest && (
           <div className="rounded-lg border border-line bg-soft p-3 text-xs">
             <div className="font-semibold text-ink">You're exploring as a guest</div>

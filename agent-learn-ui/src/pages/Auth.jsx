@@ -48,7 +48,7 @@ function Form({ fields, button, onSubmit }) {
     try {
       await onSubmit(values);
     } catch (err) {
-      setError(err.message);
+      setError(err);
       setBusy(false);
     }
   };

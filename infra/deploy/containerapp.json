@@ -13,7 +13,7 @@
     "secretKey": { "type": "securestring" },
     "anthropicApiKey": { "type": "securestring", "defaultValue": "" },
     "aiModel": { "type": "string", "defaultValue": "claude-sonnet-5-5" },
-    "dailyBudgetUsd": { "type": "string", "defaultValue": "1.0" },
+    "dailyBudgetUsd": { "type": "string", "defaultValue": "3.0" },
     "customDomain": { "type": "string", "defaultValue": "agentlearn.pallavijain.com", "metadata": { "description": "Custom hostname (CNAME + asuid TXT in DNS). Empty for none." } },
     "certificateName": { "type": "string", "defaultValue": "agentlearn-pallavijain-com", "metadata": { "description": "Managed certificate in the environment for customDomain." } }
   },

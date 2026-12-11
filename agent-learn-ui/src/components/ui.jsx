@@ -1,4 +1,4 @@
-import { AlertCircle, Loader2, Moon, Sparkles, Sun, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Info, Loader2, Moon, Sparkles, Sun, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Link } from "react-router-dom";
@@ -35,13 +35,30 @@ export function Loading({ full }) {
   return <div className={`grid place-items-center text-muted ${full ? "min-h-screen" : "py-24"}`} role="status" aria-label="Loading"><Spinner size={22} /></div>;
 }
 
+export function HireLink({ children = "Hire me on Upwork", className = "font-semibold text-brand-ink hover:underline" }) {
+  return <a href="https://www.upwork.com/freelancers/~014829cdf53bdcf5f4" target="_blank" rel="noopener" className={`inline-flex items-center gap-1 ${className}`}>{children} <ArrowUpRight size={14} /></a>;
+}
+
+/** Shows an error message, or an Error. Reaching a usage limit isn't a fault, so it looks calmer and offers a next step. */
 export function ErrorNote({ children }) {
   if (!children) return null;
+  if (["budget", "user_limit", "busy"].includes(children.code))
+    return (
+      <div role="alert" className="rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink">
+        <p>{children.message}</p>
+        {children.code !== "busy" && <p className="mt-1 text-body">Want something like this without the demo limits? <HireLink>Discuss your project on Upwork</HireLink></p>}
+      </div>
+    );
   return (
     <p role="alert" className="flex items-start gap-2 rounded-lg border border-bad/25 bg-bad/8 px-3 py-2 text-sm text-bad">
-      <AlertCircle size={16} className="mt-0.5 shrink-0" /> <span>{children}</span>
+      <AlertCircle size={16} className="mt-0.5 shrink-0" /> <span>{children.message ?? children}</span>
     </p>
   );
+}
+
+/** Shown when the learner asked for something their uploads don't cover. */
+export function GeneralNote({ className = "" }) {
+  return <p className={`flex items-center gap-2 text-sm text-muted ${className}`}><Info size={15} className="shrink-0" /> Your material doesn't cover this topic, so it uses general knowledge.</p>;
 }
 
 export function PageHead({ title, sub, children }) {
@@ -99,7 +116,7 @@ export function DeleteButton({ what, onDelete }) {
       await onDelete();
       setOpen(false);
     } catch (e) {
-      setError(e.message);
+      setError(e);
     }
     setBusy(false);
   };
@@ -128,16 +145,20 @@ export function TopicForm({ placeholder, button, path, onCreated }) {
   const [topic, setTopic] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [general, setGeneral] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     if (!topic.trim()) return;
     setBusy(true);
     setError("");
+    setGeneral(false);
     try {
-      onCreated(await api.post(path, { topic }));
+      const made = await api.post(path, { topic });
+      setGeneral(made.from_material === false);
+      onCreated(made);
       setTopic("");
     } catch (err) {
-      setError(err.message);
+      setError(err);
     }
     setBusy(false);
   };
@@ -148,6 +169,7 @@ export function TopicForm({ placeholder, button, path, onCreated }) {
         <button className="btn btn-primary" disabled={busy || !topic.trim()}>{busy ? <Spinner /> : <Sparkles size={16} />} {busy ? "Working…" : button}</button>
       </form>
       <ErrorNote>{error}</ErrorNote>
+      {general && <GeneralNote />}
     </div>
   );
 }
@@ -156,7 +178,7 @@ export function TopicForm({ placeholder, button, path, onCreated }) {
 export function useLoad(path) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const reload = useCallback(() => api.get(path).then(setData).catch((e) => setError(e.message)), [path]);
+  const reload = useCallback(() => api.get(path).then(setData).catch((e) => setError(e)), [path]);
   useEffect(() => {
     setData(null);
     setError("");

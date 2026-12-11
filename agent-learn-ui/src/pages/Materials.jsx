@@ -58,7 +58,7 @@ export default function Materials() {
       setJob((j) => ({ ...j, done }));
     } catch (e) {
       setJob(null);
-      setError(e.message);
+      setError(e);
     }
   };
   const upload = async (file) => {
@@ -75,7 +75,7 @@ export default function Materials() {
       else setJob(null);
     } catch (e) {
       setJob(null);
-      setError(e.message);
+      setError(e);
     }
   };
 
@@ -107,11 +107,11 @@ export default function Materials() {
               <FileText size={18} className="mr-1 shrink-0 text-muted" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium text-ink">{d.filename}</div>
-                <div className="text-xs text-muted">Added {day(d.uploaded_at)}</div>
+                <div className="text-xs text-muted">Added {day(d.uploaded_at)}{!d.complete && " · Very long file: only the first 250,000 characters are used"}</div>
               </div>
               <button className="btn btn-ghost !px-3 !py-1.5 text-[13px]" aria-label={`Make a course from ${d.filename}`} disabled={!ai || busy} onClick={() => build(d)}><Sparkles size={14} /><span className="hidden sm:inline">Make a course</span></button>
               <button aria-label={`Preview ${d.filename}`} title="Preview" onClick={() => setPreview(d.id)} className={ICON}><Eye size={16} /></button>
-              <button aria-label={`Download ${d.filename}`} title="Download" onClick={() => download(`/documents/${d.id}/file`, d.filename).catch((e) => setError(e.message))} className={ICON}><Download size={16} /></button>
+              <button aria-label={`Download ${d.filename}`} title="Download" onClick={() => download(`/documents/${d.id}/file`, d.filename).catch((e) => setError(e))} className={ICON}><Download size={16} /></button>
               <DeleteButton what={d.filename} onDelete={async () => {
                 await api.del(`/documents/${d.id}`);
                 setDocs(docs.filter((x) => x.id !== d.id));

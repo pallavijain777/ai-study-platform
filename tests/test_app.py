@@ -8,7 +8,8 @@ from werkzeug.serving import make_server
 from agent_learn_api import create_app, db
 from agent_learn_api.models import AIUsage, Question, User
 from agent_learn_api.routes import common
-from agent_learn_api.utils.documents import make_chunks, search
+from agent_learn_api.utils import ai
+from agent_learn_api.utils.documents import PART, make_chunks, material, parts, search
 from tests import fake_anthropic
 
 
@@ -129,6 +130,111 @@ def test_upload_to_course(make):
     bad = c.c.post(f"/api/workspaces/{wid}/documents", headers=c.h, data={"file": (io.BytesIO(b"<script>"), "x.html")})
     assert bad.status_code == 400
     assert c("DELETE", f"/workspaces/{wid}").status_code == 200
+
+
+def _upload(c, text, name="policy.txt"):
+    wid = c("POST", "/workspaces/", {"name": "Leave policy"}).json["id"]
+    up = c.c.post(f"/api/workspaces/{wid}/documents", headers=c.h, data={"file": (io.BytesIO(text.encode()), name)})
+    assert up.status_code == 201, up.json
+    return wid, up.json
+
+
+def _prompts():
+    out = []
+    for body in fake_anthropic.state["requests"]:
+        last = body["messages"][-1]["content"]
+        out.append(last if isinstance(last, str) else " ".join(b.get("text", "") for b in last))
+    return out
+
+
+POLICY = "Every full-time employee at Brightwater receives 27 days of annual leave. A doctor's note is needed from day 6 of sick leave."
+
+
+@pytest.mark.parametrize("path,body", [("quizzes", {"topic": "Annual leave"}), ("notes", {"topic": "Annual leave"}),
+                                       ("decks", {"topic": "Annual leave"}), ("mindmaps", {"topic": "Annual leave"})])
+def test_everything_made_later_uses_the_uploaded_material(make, path, body):
+    c = Client(make()).demo()
+    wid, _ = _upload(c, POLICY)
+    made = c("POST", f"/workspaces/{wid}/{path}", body)
+    assert made.status_code == 201 and made.json["from_material"] is True
+    assert "receives 27 days" in _prompts()[-1]
+    assert c("POST", f"/workspaces/{wid}/{path}", {"topic": "Something unrelated"}).json["from_material"] is False
+    empty = c("POST", "/workspaces/", {"name": "Empty"}).json["id"]
+    assert c("POST", f"/workspaces/{empty}/{path}", body).json["from_material"] is None
+    assert "<source>" not in _prompts()[-1]
+
+
+@pytest.mark.parametrize("text", ["Give me a quiz on leave", "Draw a mind map of leave", "Write notes on leave", "How much annual leave do I get?"])
+def test_chat_agents_use_the_uploaded_material(make, text):
+    c = Client(make()).demo()
+    wid, _ = _upload(c, POLICY)
+    done = c.lines(f"/workspaces/{wid}/chat", {"message": text})[-1]
+    assert done["type"] == "done", done
+    assert "receives 27 days" in _prompts()[-1]
+    if done["message"]["artifact"]:
+        assert "based on your material" in done["message"]["content"]
+
+
+def test_adaptive_quiz_uses_the_uploaded_material(make):
+    c = Client(make()).demo()
+    wid, _ = _upload(c, POLICY)
+    quiz = c("POST", f"/workspaces/{wid}/quizzes", {"topic": "Annual leave"}).json
+    c("POST", f"/quizzes/{quiz['id']}/submit", {"answers": {}})
+    assert c("POST", f"/workspaces/{wid}/quizzes", {"adaptive": True}).status_code == 201
+    assert "receives 27 days" in _prompts()[-1] and "Don't repeat these questions" in _prompts()[-1]
+
+
+def test_long_document_is_read_to_the_end(make):
+    app = make()
+    c = Client(app).demo()
+    pages = [f"MARK{i:03d} " + "General text about the workplace and its rules. " * 40 for i in range(60)]  # about 115,000 characters
+    wid, doc = _upload(c, "\n\n".join([*pages, "The emergency assembly point is the Larkspur car park."]), "handbook.txt")
+    assert doc["complete"]
+    events = c.lines(f"/documents/{doc['id']}/course")
+    assert events[-1]["type"] == "done", events[-1]
+    assert {e["id"] for e in events if e.get("status") == "done"} == {"reading", "notes", "flashcards", "mindmap", "quiz"}
+    read = [p for p in _prompts() if "this part of a longer document" in p]
+    assert len(read) > 4 and all(sum(f"MARK{i:03d}" in p for p in read) == 1 for i in range(60))
+    assert any("Larkspur" in p for p in read)
+    notes = next(p for p in _prompts() if p.startswith("Write study notes"))
+    assert notes.count("- Condensed") == len(read)
+    with app.app_context():  # a later quiz gets the right passage, not the whole file
+        found = material(wid, ["emergency assembly point"])
+        assert "Larkspur" in found and len(found) <= PART + 2000
+        assert len(material(wid, ["zzz"])) <= PART + 2000
+
+
+def test_parts_lose_nothing(make):
+    text = " ".join(f"word{i}" for i in range(20_000))
+    assert " ".join(p.strip() for p in parts(text)).split() == text.split()
+    assert all(len(p) <= PART for p in parts(text)) and parts("short") == ["short"] and parts("x" * (PART * 2 + 5))[2] == "x" * 5
+
+
+def test_very_long_document_is_flagged(make):
+    _, doc = _upload(Client(make(ai=False)).demo(), "word " * 60_000)
+    assert doc["complete"] is False
+
+
+def test_failed_course_says_why(make):
+    c = Client(make(GUEST_DAILY_AI_CALLS=0)).demo()
+    _, doc = _upload(c, POLICY)
+    last = c.lines(f"/documents/{doc['id']}/course")[-1]
+    assert last["type"] == "error" and last["code"] == "user_limit" and "AI limit" in last["error"] and "is saved" in last["error"]
+
+
+def test_calls_wait_for_reserved_money_instead_of_failing(make, monkeypatch):
+    """Two visitors at once, with room to reserve only one call at a time: both must still get an answer."""
+    app = make(DAILY_AI_BUDGET_USD=0.09)  # notes reserve about 0.08
+    fake_anthropic.state["delay"] = 0.5
+    clients, out = [Client(app).demo() for _ in range(2)], []
+    threads = [threading.Thread(target=lambda c=c: out.append(c("POST", f"/workspaces/{c.wid}/notes", {"topic": "Cells"}))) for c in clients]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert [r.status_code for r in out] == [201, 201], [r.json for r in out]
+    assert ai._reserved["usd"] == pytest.approx(0)
+    monkeypatch.setattr(ai, "WAIT_SECONDS", 0)
+    monkeypatch.setitem(ai._reserved, "usd", 0.05)
+    assert clients[0]("POST", f"/workspaces/{clients[0].wid}/notes", {"topic": "Cells"}).json["code"] == "busy"
 
 
 def test_spending_limits(make):

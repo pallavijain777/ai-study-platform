@@ -48,7 +48,7 @@ export function useDemo(navigate) {
       const sample = all.find((w) => w.is_sample);
       navigate(sample ? `/w/${sample.id}/progress` : "/app");
     } catch (e) {
-      setError(e.message);
+      setError(e);
       setBusy(false);
     }
   };

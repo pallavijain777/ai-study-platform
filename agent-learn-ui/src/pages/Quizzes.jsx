@@ -17,7 +17,7 @@ export function PractiseButton({ wid, focus, className = "btn btn-primary", chil
       const quiz = await api.post(`/workspaces/${wid}/quizzes`, { adaptive: true, focus });
       navigate(`/w/${wid}/quizzes/${quiz.id}`);
     } catch (e) {
-      setError(e.message);
+      setError(e);
       setBusy(false);
     }
   };
@@ -41,7 +41,7 @@ export default function Quizzes() {
       </PageHead>
       {ai && (
         <div className="mb-6 max-w-xl">
-          <TopicForm placeholder="Quiz me on…" button="Make a quiz" path={`/workspaces/${wid}/quizzes`} onCreated={(q) => navigate(`/w/${wid}/quizzes/${q.id}`)} />
+          <TopicForm placeholder="Quiz me on…" button="Make a quiz" path={`/workspaces/${wid}/quizzes`} onCreated={(q) => navigate(`/w/${wid}/quizzes/${q.id}`, { state: { general: q.from_material === false } })} />
         </div>
       )}
       <ErrorNote>{error}</ErrorNote>

@@ -17,7 +17,7 @@ function NewWorkspace({ onClose }) {
       const ws = await api.post("/workspaces/", { name });
       navigate(`/w/${ws.id}/materials`);
     } catch (err) {
-      setError(err.message);
+      setError(err);
       setBusy(false);
     }
   };

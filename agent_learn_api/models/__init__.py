@@ -2,6 +2,8 @@ from datetime import datetime, timezone
 
 from agent_learn_api import db
 
+MAX_CHARS = 250_000  # the most text kept from one document
+
 
 def utcnow():
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -99,7 +101,8 @@ class Document(db.Model):
     chunks = _children("Chunk", order_by="Chunk.id")
 
     def as_dict(self):
-        return {"id": self.id, "filename": self.filename, "chars": self.chars, "uploaded_at": iso(self.uploaded_at)}
+        return {"id": self.id, "filename": self.filename, "chars": self.chars, "complete": self.chars < MAX_CHARS,
+                "uploaded_at": iso(self.uploaded_at)}
 
 
 class Chunk(db.Model):

@@ -17,21 +17,24 @@ def q(i, topic, kind="mcq"):
 
 def reply(fields, prompt):
     """Picks the answer by the fields the requested schema has."""
+    origin = {"from_material": "unrelated" not in prompt.split("<source>")[0].lower()}
+    if "facts" in fields:
+        return {"facts": [f"Condensed {prompt.split('MARK')[1][:3] if 'MARK' in prompt else 'part'}"]}
     if "agent" in fields:
         text = prompt.split("Message:")[-1].lower()
         agent = next((a for a, w in (("quiz", "quiz"), ("mindmap", "mind map"), ("notes", "notes"), ("documents", "document")) if w in text), "tutor")
         return {"agent": agent, "topic": "Test topic"}
     if "markdown" in fields:
-        return {"title": "Test course", "topics": ["Alpha", "Beta", "Gamma", "Delta"], "markdown": "## Alpha\nSome **bold** text → arrow.\n\n- One\n- Two"}
+        return {**origin, "title": "Test course", "topics": ["Alpha", "Beta", "Gamma", "Delta"], "markdown": "## Alpha\nSome **bold** text → arrow.\n\n- One\n- Two"}
     if "cards" in fields:
-        return {"cards": [{"front": f"Front {i}", "back": f"Back {i}", "topic": "Alpha"} for i in range(4)]}
+        return {**origin, "cards": [{"front": f"Front {i}", "back": f"Back {i}", "topic": "Alpha"} for i in range(4)]}
     if "questions" in fields:
         bad = {**q(9, "Alpha"), "answer": "Not an option"}
-        return {"questions": [q(1, "Alpha"), q(2, "Beta"), bad, q(3, "Gamma", "short"), q(4, "Delta")]}
+        return {**origin, "questions": [q(1, "Alpha"), q(2, "Beta"), bad, q(3, "Gamma", "short"), q(4, "Delta")]}
     if "verdicts" in fields:
         return {"verdicts": [{"number": 1, "correct": "whale" in prompt.split("<student_answer>")[-1].lower()}]}
     if "label" in fields:
-        return {"label": "Test map", "children": [{"label": "Alpha", "children": [{"label": "One", "children": [{"label": "Deep"}]}]},
+        return {**origin, "label": "Test map", "children": [{"label": "Alpha", "children": [{"label": "One", "children": [{"label": "Deep"}]}]},
                                                   {"label": "Beta", "children": []}]}
 
 

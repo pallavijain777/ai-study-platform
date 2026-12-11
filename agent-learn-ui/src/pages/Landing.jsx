@@ -1,7 +1,7 @@
 import { ArrowRight, BarChart3, FileText, GraduationCap, Layers, ListChecks, NotebookPen, RefreshCw, ShieldCheck, Target, Upload, Users, Waypoints } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { AgentMap, StepList } from "../components/AgentFlow";
-import { Brand, ErrorNote, Spinner, ThemeToggle } from "../components/ui";
+import { Brand, ErrorNote, HireLink, Spinner, ThemeToggle } from "../components/ui";
 import { useDemo, useSession } from "../lib/session";
 
 const FEATURES = [
@@ -67,6 +67,7 @@ export default function Landing() {
             <a href="#how" className="hover:text-ink">How it works</a>
             <a href="#uses" className="hover:text-ink">Who it's for</a>
             <a href="https://pallavijain.com" className="hover:text-ink">About the builder</a>
+            <HireLink className="hover:text-ink">Hire me</HireLink>
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
@@ -140,7 +141,7 @@ export default function Landing() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-8 text-xs text-muted">
           <Brand />
-          <p>Built by <a href="https://pallavijain.com" className="font-medium text-ink hover:underline">Pallavi Jain</a>, AI Architect &amp; Engineer, with Claude, LangGraph, Flask and React.</p>
+          <p>Built by <a href="https://pallavijain.com" className="font-medium text-ink hover:underline">Pallavi Jain</a>, AI Architect &amp; Engineer, with Claude, LangGraph, Flask and React. <HireLink /></p>
         </div>
       </footer>
     </div>

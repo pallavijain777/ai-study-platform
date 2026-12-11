@@ -9,7 +9,7 @@ from agent_learn_api import db
 from agent_learn_api.models import Chat, Deck, Document, MindMap, Note, Quiz, utcnow
 from agent_learn_api.routes.common import body_text, mine, my_workspace, remove, signed_in, stream
 from agent_learn_api.utils import agents, course, study
-from agent_learn_api.utils.documents import UnreadableFile, make_chunks, read_file
+from agent_learn_api.utils.documents import UnreadableFile, make_chunks, material, read_file
 from agent_learn_api.utils.pdf import notes_pdf
 
 learn_bp = Blueprint("learn", __name__)
@@ -123,8 +123,9 @@ def list_notes(wid):
 @signed_in
 def create_note(wid):
     my_workspace(wid)
-    out = study.write_notes(g.user.id, body_text("topic", 200))
-    return _save(Note(title=out.title[:200], content=out.markdown, workspace_id=wid))
+    topic = body_text("topic", 200)
+    out, origin = study.write_notes(g.user.id, topic, material(wid, [topic]))
+    return _save(Note(title=out.title[:200], content=out.markdown, workspace_id=wid), origin)
 
 
 @learn_bp.get("/notes/<int:item_id>/pdf")
@@ -152,7 +153,8 @@ def list_decks(wid):
 def create_deck(wid):
     my_workspace(wid)
     topic = body_text("topic", 200)
-    return _save(Deck(title=topic, cards=study.write_cards(g.user.id, topic), workspace_id=wid))
+    cards, origin = study.write_cards(g.user.id, topic, source=material(wid, [topic]))
+    return _save(Deck(title=topic, cards=cards, workspace_id=wid), origin)
 
 
 @learn_bp.delete("/decks/<int:item_id>")
@@ -172,7 +174,8 @@ def list_mindmaps(wid):
 def create_mindmap(wid):
     my_workspace(wid)
     topic = body_text("topic", 200)
-    return _save(MindMap(title=topic, tree=study.write_map(g.user.id, topic), workspace_id=wid))
+    tree, origin = study.write_map(g.user.id, topic, material(wid, [topic]))
+    return _save(MindMap(title=topic, tree=tree, workspace_id=wid), origin)
 
 
 @learn_bp.delete("/mindmaps/<int:item_id>")
@@ -181,10 +184,11 @@ def delete_mindmap(item_id):
     return remove(MindMap, item_id)
 
 
-def _save(row):
+def _save(row, from_material):
+    """from_material is False when the uploads don't cover the topic, so the page can say general knowledge was used."""
     db.session.add(row)
     db.session.commit()
-    return jsonify(row.as_dict()), 201
+    return jsonify(row.as_dict() | {"from_material": from_material}), 201
 
 
 # --- Quizzes ---
@@ -199,7 +203,7 @@ def list_quizzes(wid):
 def create_quiz(wid):
     """Either {"topic": ...} for a new quiz, or {"adaptive": true, "focus": optional topic} to practise weak topics."""
     ws = my_workspace(wid)
-    data = request.get_json(silent=True) or {}
+    data, origin = request.get_json(silent=True) or {}, None
     if data.get("adaptive"):
         questions, focus = study.adaptive_questions(g.user.id, ws, only=body_text("focus", 120, required=False) or None)
         if not focus:
@@ -207,7 +211,7 @@ def create_quiz(wid):
         title = f"Practice: {focus[0]}" if len(focus) == 1 else "Practice: your weakest topics"
     else:
         title, focus = body_text("topic", 200), None
-        questions = study.write_questions(g.user.id, wid, title, [(None, "medium", 5)])
+        questions, origin = study.write_questions(g.user.id, wid, title, [(None, "medium", 5)], material(wid, [title]))
     if not questions:
         abort(502, "The quiz didn't come out right. Please try again.")
     for i, q in enumerate(questions):
@@ -215,7 +219,7 @@ def create_quiz(wid):
     quiz = Quiz(title=title[:200], adaptive=bool(focus), focus=focus, workspace_id=wid, questions=questions)
     db.session.add(quiz)
     db.session.commit()
-    return jsonify(quiz.as_dict(full=True)), 201
+    return jsonify(quiz.as_dict(full=True) | {"from_material": origin}), 201
 
 
 @learn_bp.get("/quizzes/<int:item_id>")

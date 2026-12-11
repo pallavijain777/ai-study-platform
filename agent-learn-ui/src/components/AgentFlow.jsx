@@ -14,7 +14,7 @@ export const AGENTS = {
 
 const seconds = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
-function Node({ id, state, off, compact }) {
+function Node({ id, state, compact, className = "" }) {
   const { name, icon: Icon, job } = AGENTS[id];
   const look = {
     running: "agent-live border-brand bg-brand/10 text-ink",
@@ -22,19 +22,18 @@ function Node({ id, state, off, compact }) {
     error: "border-bad/60 bg-bad/5 text-ink",
   }[state];
   return (
-    <div title={off ? "Not switched on" : job} className={`flex items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors ${look || "border-line bg-surface text-body"} ${off ? "opacity-45" : ""}`}>
+    <div title={job} className={`flex items-center gap-2.5 rounded-lg border px-2.5 py-2 transition-colors ${look || "border-line bg-surface text-body"} ${className}`}>
       <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${look ? "bg-[#2563eb] text-white" : "bg-soft text-muted"}`}><Icon size={15} /></span>
       <span className="min-w-0">
         <span className="block text-[13px] font-medium leading-tight">{name}</span>
-        {!compact && <span className="block truncate text-[11px] text-muted">{off ? "Not switched on" : job}</span>}
-        {compact && off && <span className="block text-[11px] text-muted">Off</span>}
+        {!compact && <span className="block truncate text-[11px] text-muted">{job}</span>}
       </span>
     </div>
   );
 }
 
-/** The team diagram: the router on top, specialists below, lit up as they work. */
-export function AgentMap({ steps, web = true, compact }) {
+/** The team diagram: the router on top, specialists below, lit up as they work. The web agent shows only when it's set up. */
+export function AgentMap({ steps, web, compact }) {
   const state = {};
   for (const s of steps) state[s.agent] = s.status;
   return (
@@ -44,7 +43,7 @@ export function AgentMap({ steps, web = true, compact }) {
         <path d="M100 0V13M50 26V13H150V26" fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
       </svg>
       <div className="grid grid-cols-2 gap-2">
-        {["tutor", "documents", "quiz", "mindmap", "notes", "web"].map((id) => <Node key={id} id={id} state={state[id]} off={id === "web" && !web} compact={compact} />)}
+        {["tutor", "documents", "quiz", "mindmap", "notes", web && "web"].filter(Boolean).map((id) => <Node key={id} id={id} state={state[id]} compact={compact} className="last:odd:col-span-2" />)}
       </div>
     </div>
   );

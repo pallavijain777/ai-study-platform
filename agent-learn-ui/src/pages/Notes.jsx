@@ -38,7 +38,7 @@ export default function Notes() {
             <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
               <h2 className="text-lg font-semibold text-ink">{open.title}</h2>
               <div className="flex items-center gap-1">
-                <button className="btn btn-ghost !px-3 !py-1.5 text-[13px]" onClick={() => download(`/notes/${open.id}/pdf`, `${open.title}.pdf`).catch((e) => setProblem(e.message))}><Download size={14} /> PDF</button>
+                <button className="btn btn-ghost !px-3 !py-1.5 text-[13px]" onClick={() => download(`/notes/${open.id}/pdf`, `${open.title}.pdf`).catch((e) => setProblem(e))}><Download size={14} /> PDF</button>
                 <DeleteButton what={`“${open.title}”`} onDelete={async () => {
                   await api.del(`/notes/${open.id}`);
                   setData(data.filter((x) => x.id !== open.id));

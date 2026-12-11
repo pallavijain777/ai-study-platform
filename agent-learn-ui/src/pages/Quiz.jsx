@@ -1,12 +1,13 @@
 import { ArrowLeft, ArrowRight, Check, Download, MessagesSquare, Printer, RotateCcw, X } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ErrorNote, Loading, Spinner, useLoad } from "../components/ui";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { ErrorNote, GeneralNote, Loading, Spinner, useLoad } from "../components/ui";
 import { api, saveBlob } from "../lib/api";
 import { useSession } from "../lib/session";
 import { PractiseButton } from "./Quizzes";
 
 function Take({ quiz, onDone }) {
+  const general = useLocation().state?.general;
   const [at, setAt] = useState(0);
   const [answers, setAnswers] = useState({});
   const [busy, setBusy] = useState(false);
@@ -22,7 +23,7 @@ function Take({ quiz, onDone }) {
       onDone(await api.post(`/quizzes/${quiz.id}/submit`, { answers }));
       window.scrollTo(0, 0);
     } catch (e) {
-      setError(e.message);
+      setError(e);
       setBusy(false);
     }
   };
@@ -30,6 +31,7 @@ function Take({ quiz, onDone }) {
     <div className="mx-auto max-w-2xl">
       <h1 className="text-xl font-semibold tracking-tight text-ink">{quiz.title}</h1>
       {quiz.focus.length > 1 && <p className="mt-1 text-sm text-muted">Chosen for you: {quiz.focus.join(", ")}</p>}
+      {general && <GeneralNote className="mt-1" />}
       <div className="mt-5 flex gap-1.5">
         {quiz.questions.map((x, i) => (
           <button key={x.id} aria-label={`Question ${i + 1}${answers[x.id] ? ", answered" : ""}`} aria-current={i === at} onClick={() => setAt(i)}
@@ -105,7 +107,7 @@ function Results({ quiz, wid }) {
   const [error, setError] = useState("");
   const right = quiz.questions.filter((q) => q.is_correct).length;
   const missed = [...new Set(quiz.questions.filter((q) => !q.is_correct).map((q) => q.topic))];
-  const retake = () => api.post(`/quizzes/${quiz.id}/retake`).then((q) => navigate(`/w/${wid}/quizzes/${q.id}`)).catch((e) => setError(e.message));
+  const retake = () => api.post(`/quizzes/${quiz.id}/retake`).then((q) => navigate(`/w/${wid}/quizzes/${q.id}`)).catch((e) => setError(e));
   return (
     <div className="mx-auto max-w-3xl">
       <div className="card p-6 sm:p-8">
