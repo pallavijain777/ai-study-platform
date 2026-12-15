@@ -98,6 +98,9 @@ export default function Materials() {
         )}
         <input ref={input} type="file" hidden accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg" onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} />
         <ErrorNote>{error || loadError}</ErrorNote>
+        {ai && docs?.length === 0 && !job && (
+          <p className="text-sm text-muted">No document to hand? <Link className="font-semibold text-brand-ink hover:underline" to={`/w/${wid}`}>Ask the tutor</Link> or <Link className="font-semibold text-brand-ink hover:underline" to={`/w/${wid}/quizzes`}>make a quiz from a topic</Link> instead. You can add a file later.</p>
+        )}
       </div>
       {!docs && !loadError && <Loading />}
       {docs?.length > 0 && (

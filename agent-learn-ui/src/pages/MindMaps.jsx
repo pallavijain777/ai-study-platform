@@ -2,7 +2,7 @@ import { Network } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import Tree from "react-d3-tree";
 import { useParams, useSearchParams } from "react-router-dom";
-import { DeleteButton, Empty, ErrorNote, Loading, PageHead, TopicForm, useLoad } from "../components/ui";
+import { DeleteButton, ErrorNote, Loading, PageHead, StartHere, TopicForm, useLoad } from "../components/ui";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 
@@ -68,7 +68,7 @@ export default function MindMaps() {
       )}
       <ErrorNote>{error}</ErrorNote>
       {!data && !error && <Loading />}
-      {data?.length === 0 && <Empty icon={Network} title="No mind maps yet">Upload a document in Materials to get started.</Empty>}
+      {data?.length === 0 && <StartHere icon={Network} title="No mind maps yet" wid={wid} />}
       {open && (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">

@@ -1,9 +1,10 @@
-import { AlertCircle, ArrowUpRight, Info, Loader2, Moon, Sparkles, Sun, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, GraduationCap, Info, Loader2, MessagesSquare, Moon, Sparkles, Sun, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import { api } from "../lib/api";
+import { useDemo, useSession } from "../lib/session";
 
 export function Brand({ dark = false, to = "/" }) {
   return (
@@ -79,6 +80,30 @@ export function Empty({ icon: Icon, title, children }) {
       <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand/10 text-brand-ink"><Icon size={20} /></span>
       <h2 className="mt-4 font-semibold text-ink">{title}</h2>
       <p className="mt-1 max-w-sm text-sm text-muted">{children}</p>
+    </div>
+  );
+}
+
+/** An empty page shows every way to start, so nobody needs a file to try the app. */
+export function StartHere({ icon: Icon, title, wid }) {
+  const { ai } = useSession();
+  const demo = useDemo(useNavigate(), "training");
+  const option = "btn btn-ghost !px-3 !py-1.5 text-[13px]";
+  return (
+    <div className="card grid place-items-center px-6 py-12 text-center">
+      <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand/10 text-brand-ink"><Icon size={20} /></span>
+      <h2 className="mt-4 font-semibold text-ink">{title}</h2>
+      <p className="mt-1 max-w-md text-sm text-muted">
+        {ai
+          ? "Type a topic in the box above and the agents start from general knowledge. Upload a document and everything here follows it instead, with sources."
+          : "Live AI is off on this copy, but the sample course has notes, flashcards, quizzes and progress to explore."}
+      </p>
+      <div className="mt-5 flex flex-wrap justify-center gap-2">
+        {ai && <Link className={option} to={`/w/${wid}`}><MessagesSquare size={14} /> Ask the tutor</Link>}
+        {ai && <Link className={option} to={`/w/${wid}/materials`}><Upload size={14} /> Upload a document</Link>}
+        <button className={option} onClick={demo.start} disabled={demo.busy}>{demo.busy ? <Spinner size={14} /> : <GraduationCap size={14} />} Open the sample course</button>
+      </div>
+      {demo.error && <div className="mt-3"><ErrorNote>{demo.error}</ErrorNote></div>}
     </div>
   );
 }

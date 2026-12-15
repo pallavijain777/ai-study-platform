@@ -1,7 +1,7 @@
 import { Check, Layers, RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { DeleteButton, Empty, ErrorNote, Loading, PageHead, TopicForm, useLoad } from "../components/ui";
+import { DeleteButton, ErrorNote, Loading, PageHead, StartHere, TopicForm, useLoad } from "../components/ui";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 
@@ -79,7 +79,7 @@ export default function Flashcards() {
       )}
       <ErrorNote>{error}</ErrorNote>
       {!data && !error && <Loading />}
-      {data?.length === 0 && <Empty icon={Layers} title="No flashcards yet">Upload a document in Materials to get started.</Empty>}
+      {data?.length === 0 && <StartHere icon={Layers} title="No flashcards yet" wid={wid} />}
       {deck && (
         <>
           <div className="mb-8 flex flex-wrap items-center gap-2">

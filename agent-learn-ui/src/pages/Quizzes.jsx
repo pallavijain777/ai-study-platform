@@ -1,7 +1,7 @@
 import { ListChecks, Target } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { day, DeleteButton, Empty, ErrorNote, Loading, PageHead, Spinner, TopicForm, useLoad } from "../components/ui";
+import { day, DeleteButton, ErrorNote, Loading, PageHead, Spinner, StartHere, TopicForm, useLoad } from "../components/ui";
 import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 
@@ -46,7 +46,7 @@ export default function Quizzes() {
       )}
       <ErrorNote>{error}</ErrorNote>
       {!data && !error && <Loading />}
-      {data?.length === 0 && <Empty icon={ListChecks} title="No quizzes yet">Upload a document in Materials to get started.</Empty>}
+      {data?.length === 0 && <StartHere icon={ListChecks} title="No quizzes yet" wid={wid} />}
       {data?.length > 0 && (
         <div className="card divide-y divide-line">
           {data.map((q) => (

@@ -1,7 +1,7 @@
 import { Download, NotebookPen } from "lucide-react";
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
-import { day, DeleteButton, Empty, ErrorNote, Loading, PageHead, Prose, TopicForm, useLoad } from "../components/ui";
+import { day, DeleteButton, ErrorNote, Loading, PageHead, Prose, StartHere, TopicForm, useLoad } from "../components/ui";
 import { api, download } from "../lib/api";
 import { useSession } from "../lib/session";
 
@@ -22,7 +22,7 @@ export default function Notes() {
       )}
       <ErrorNote>{error || problem}</ErrorNote>
       {!data && !error && <Loading />}
-      {data?.length === 0 && <Empty icon={NotebookPen} title="No notes yet">Upload a document in Materials to get started.</Empty>}
+      {data?.length === 0 && <StartHere icon={NotebookPen} title="No notes yet" wid={wid} />}
       {open && (
         <div className="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
           <ul className="space-y-1">
