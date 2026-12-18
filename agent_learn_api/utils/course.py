@@ -1,5 +1,6 @@
-"""Turns one document into a short course: notes first, then flashcards, mind map and quiz at the same time.
-A long document is first read in parts, so the course covers all of it."""
+"""Turns one document, or a typed topic, into a short course: notes first, then flashcards, mind map and quiz at the same time.
+A long document is first read in parts, so the course covers all of it. A topic with no document behind it is written
+from general knowledge, and the flashcards, mind map and quiz then follow the notes, so all four agree."""
 import queue
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -12,7 +13,7 @@ from agent_learn_api.utils import ai, study
 from agent_learn_api.utils.documents import parts
 
 
-def build(user_id, workspace_id, text):
+def build(user_id, workspace_id, text="", topic=""):
     app, events, failed = current_app._get_current_object(), queue.Queue(), {}
 
     def work(kind, label, fn, agent=None, done=None):
@@ -42,8 +43,9 @@ def build(user_id, workspace_id, text):
 
     def stopped(kind):
         reason = failed.get(kind)
+        later = "Please try again in a moment." if topic else "Your document is saved, so you can make the course later."
         return {"type": "error", "code": getattr(reason, "code", "ai_error"),
-                "error": f"{reason or 'The course could not be created.'} Your document is saved, so you can make the course later."}
+                "error": f"{reason or 'The course could not be created.'} {later}"}
 
     def read_all(pieces):
         def read(piece):
@@ -62,13 +64,17 @@ def build(user_id, workspace_id, text):
                 yield stopped("reading")
                 return
 
-        job = pool.submit(work, "notes", "Writing study notes", lambda: study.write_notes(user_id, "the material below", source))
+        about = topic or "the material below"
+        job = pool.submit(work, "notes", "Writing study notes", lambda: study.write_notes(user_id, about, source))
         yield from follow([job])
         if not job.result():
             yield stopped("notes")
             return
-        notes = job.result()[0]
+        notes, origin = job.result()
         title, topics = notes.title[:200], notes.topics[:8]
+        general = origin is not True  # None: no document at all; False: the documents don't cover this topic
+        if general:
+            source = notes.markdown
         db.session.add(Note(title=title, content=notes.markdown, workspace_id=workspace_id))
         db.session.commit()
 
@@ -92,4 +98,4 @@ def build(user_id, workspace_id, text):
         quiz = Quiz(title=title, workspace_id=workspace_id, questions=questions)
         db.session.add(quiz)
     db.session.commit()
-    yield {"type": "done", "title": title, "topics": topics, "quiz_id": quiz.id if quiz else None}
+    yield {"type": "done", "title": title, "topics": topics, "quiz_id": quiz.id if quiz else None, "general": general}

@@ -7,6 +7,8 @@ import { useSession } from "../lib/session";
 
 function NewWorkspace({ onClose }) {
   const navigate = useNavigate();
+  const { ai } = useSession();
+  const [build, setBuild] = useState(true);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -15,7 +17,8 @@ function NewWorkspace({ onClose }) {
     setBusy(true);
     try {
       const ws = await api.post("/workspaces/", { name });
-      navigate(`/w/${ws.id}`); // the tutor works from the name alone; uploading is optional
+      if (ai && build) navigate(`/w/${ws.id}/materials`, { state: { build: ws.name } });
+      else navigate(`/w/${ws.id}`); // the tutor works from the name alone; uploading is optional
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -26,11 +29,17 @@ function NewWorkspace({ onClose }) {
       <form onSubmit={submit} className="space-y-4">
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-ink">What do you want to learn?</span>
-          <input autoFocus className="field" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="For example: Fire safety training" />
-          <span className="mt-1.5 block text-xs text-muted">Then ask the tutor, make a quiz from a topic, or upload a document. No file needed to start.</span>
+          <input autoFocus className="field" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="For example: Photosynthesis" />
+          <span className="mt-1.5 block text-xs text-muted">No file needed to start. You can upload your own notes or a textbook chapter later.</span>
         </label>
+        {ai && (
+          <label className="flex items-start gap-2.5 text-sm text-body">
+            <input type="checkbox" className="mt-0.5 accent-brand" checked={build} onChange={(e) => setBuild(e.target.checked)} />
+            <span>Build a course on it now: notes, flashcards, a mind map and a first quiz, in about 20 seconds</span>
+          </label>
+        )}
         <ErrorNote>{error}</ErrorNote>
-        <button className="btn btn-primary w-full" disabled={busy || !name.trim()}>{busy && <Spinner />} Create workspace</button>
+        <button className="btn btn-primary w-full" disabled={busy || !name.trim()}>{busy && <Spinner />} {ai && build ? "Create and build the course" : "Create workspace"}</button>
       </form>
     </Modal>
   );
@@ -69,7 +78,7 @@ export default function Dashboard() {
       {creating && <NewWorkspace onClose={() => setCreating(false)} />}
       <ErrorNote>{error}</ErrorNote>
       {!data && !error && <Loading />}
-      {data?.length === 0 && <Empty icon={FolderPlus} title="No workspaces yet">Create one for any subject. Ask the tutor or make a quiz straight away, or upload a document to learn from.</Empty>}
+      {data?.length === 0 && <Empty icon={FolderPlus} title="No workspaces yet">Create one for any subject and the agents build a course on it. Upload a document later if you want answers with sources.</Empty>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {data?.map((w) => (
           <Card key={w.id} w={w} onDelete={async () => {

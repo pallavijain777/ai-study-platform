@@ -1,4 +1,4 @@
-import { BarChart3, FolderOpen, Layers, LayoutGrid, ListChecks, LogOut, Menu, MessagesSquare, Network, NotebookPen, Upload } from "lucide-react";
+import { BarChart3, FolderOpen, Layers, LayoutGrid, ListChecks, LogOut, Menu, MessagesSquare, Network, NotebookPen, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
@@ -8,7 +8,7 @@ import { Brand, HireLink, ThemeToggle } from "./ui";
 const TABS = [
   ["progress", "Progress", BarChart3],
   ["", "Tutor", MessagesSquare],
-  ["materials", "Materials", Upload],
+  ["materials", "Course builder", Sparkles],
   ["notes", "Notes", NotebookPen],
   ["flashcards", "Flashcards", Layers],
   ["mindmaps", "Mind maps", Network],

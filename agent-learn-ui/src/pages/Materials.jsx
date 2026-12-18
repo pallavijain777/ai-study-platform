@@ -1,6 +1,6 @@
 import { Download, Eye, FileText, Sparkles, UploadCloud } from "lucide-react";
-import { useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { StepList, withStep } from "../components/AgentFlow";
 import { day, DeleteButton, ErrorNote, Loading, Modal, PageHead, Spinner, useLoad } from "../components/ui";
 import { api, download, stream } from "../lib/api";
@@ -22,10 +22,15 @@ function Preview({ id, onClose }) {
 function Job({ job, wid, onClear }) {
   return (
     <div className="card p-6">
-      <h2 className="font-semibold text-ink">{job.done ? `Your course is ready: ${job.done.title}` : `Building a course from ${job.name}`}</h2>
+      <h2 className="font-semibold text-ink">{job.done ? `Your course is ready: ${job.done.title}` : job.topic ? `Building a course on ${job.topic}` : `Building a course from ${job.name}`}</h2>
       <div className="mt-4 max-w-md">
         {job.steps.length ? <StepList steps={job.steps} /> : <p className="flex items-center gap-2 text-sm text-muted"><Spinner /> {job.uploading ? "Reading your document…" : "Starting…"}</p>}
       </div>
+      {job.done?.general && (
+        <p className="mt-4 max-w-xl rounded-lg border border-line bg-soft px-3 py-2 text-sm text-body">
+          Written from general knowledge, so there are no sources yet. Upload your textbook chapter or class notes below and new notes, quizzes and tutor answers will follow it, with sources.
+        </p>
+      )}
       {job.done && (
         <div className="mt-5 flex flex-wrap gap-2">
           {job.done.quiz_id && <Link className="btn btn-primary" to={`/w/${wid}/quizzes/${job.done.quiz_id}`}>Take the quiz</Link>}
@@ -49,6 +54,10 @@ export default function Materials() {
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(null);
   const busy = job && !job.done;
+  const { data: ws } = useLoad(`/workspaces/${wid}`);
+  const [topic, setTopic] = useState(null); // null until the workspace name arrives, then it starts as the name
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const build = async (doc) => {
     setError("");
@@ -61,6 +70,27 @@ export default function Materials() {
       setError(e);
     }
   };
+  const buildTopic = async (about) => {
+    if (!about.trim() || busy) return;
+    setError("");
+    setJob({ topic: about, steps: [] });
+    try {
+      const done = await stream(`/workspaces/${wid}/course`, { topic: about }, (e) => e.type === "step" && setJob((j) => ({ ...j, steps: withStep(j.steps, e) })));
+      setJob((j) => ({ ...j, done }));
+    } catch (e) {
+      setJob(null);
+      setError(e);
+    }
+  };
+  useEffect(() => {
+    if (ws && topic === null) setTopic(ws.name);
+  }, [ws]);
+  useEffect(() => {
+    const start = location.state?.build;
+    if (!start) return;
+    navigate(location.pathname, { replace: true }); // a refresh doesn't build it twice
+    if (ai) buildTopic(start);
+  }, []);
   const upload = async (file) => {
     if (!file || busy) return;
     setError("");
@@ -81,9 +111,20 @@ export default function Materials() {
 
   return (
     <>
-      <PageHead title="Materials" sub="Upload one document and the agents turn it into notes, flashcards, a mind map and a first quiz." />
+      <PageHead title="Course builder" sub="Type a topic, or upload a document. The agents turn it into notes, flashcards, a mind map and a first quiz." />
       <div className="space-y-4">
         {job ? <Job job={job} wid={wid} onClear={() => setJob(null)} /> : (
+          <>
+          {ai && (
+            <form onSubmit={(e) => { e.preventDefault(); buildTopic(topic || ""); }} className="card p-5">
+              <label htmlFor="course-topic" className="font-semibold text-ink">Build a course from a topic</label>
+              <p className="mt-1 text-sm text-muted">No file needed. The agents write from general knowledge, or from your documents if they cover it.</p>
+              <div className="mt-3 flex gap-2">
+                <input id="course-topic" className="field" maxLength={200} value={topic || ""} onChange={(e) => setTopic(e.target.value)} placeholder="For example: Photosynthesis" />
+                <button className="btn btn-primary shrink-0" disabled={!topic?.trim()}><Sparkles size={16} /> Build course</button>
+              </div>
+            </form>
+          )}
           <button
             type="button" onClick={() => input.current.click()}
             onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
@@ -95,12 +136,10 @@ export default function Materials() {
             <span className="mt-1 text-sm text-muted">PDF, Word, text or a photo of a page. Up to 10 MB.</span>
             {!ai && <span className="mt-2 text-sm text-warn">AI is off, so files are saved but no course is made yet.</span>}
           </button>
+          </>
         )}
         <input ref={input} type="file" hidden accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg" onChange={(e) => { upload(e.target.files[0]); e.target.value = ""; }} />
         <ErrorNote>{error || loadError}</ErrorNote>
-        {ai && docs?.length === 0 && !job && (
-          <p className="text-sm text-muted">No document to hand? <Link className="font-semibold text-brand-ink hover:underline" to={`/w/${wid}`}>Ask the tutor</Link> or <Link className="font-semibold text-brand-ink hover:underline" to={`/w/${wid}/quizzes`}>make a quiz from a topic</Link> instead. You can add a file later.</p>
-        )}
       </div>
       {!docs && !loadError && <Loading />}
       {docs?.length > 0 && (

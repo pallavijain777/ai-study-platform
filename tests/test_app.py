@@ -120,7 +120,7 @@ def test_users_cannot_reach_each_other(make):
     ids = {k: a("GET", f"/workspaces/{a.wid}/{k}").json[0]["id"] for k in ("documents", "notes", "decks", "mindmaps", "quizzes")}
     paths = [("GET", f"/workspaces/{a.wid}"), ("DELETE", f"/workspaces/{a.wid}"), ("GET", f"/workspaces/{a.wid}/progress"),
              ("GET", f"/workspaces/{a.wid}/chat"), ("POST", f"/workspaces/{a.wid}/chat"), ("DELETE", f"/workspaces/{a.wid}/chat"),
-             ("POST", f"/workspaces/{a.wid}/documents"), ("POST", f"/workspaces/{a.wid}/quizzes"),
+             ("POST", f"/workspaces/{a.wid}/documents"), ("POST", f"/workspaces/{a.wid}/quizzes"), ("POST", f"/workspaces/{a.wid}/course"),
              ("GET", f"/documents/{ids['documents']}"), ("GET", f"/documents/{ids['documents']}/file"), ("POST", f"/documents/{ids['documents']}/course"),
              ("GET", f"/notes/{ids['notes']}/pdf"), ("GET", f"/quizzes/{ids['quizzes']}"), ("POST", f"/quizzes/{ids['quizzes']}/submit"),
              ("POST", f"/quizzes/{ids['quizzes']}/retake"), *[("DELETE", f"/{k}/{i}") for k, i in ids.items()],
@@ -175,6 +175,30 @@ def test_upload_to_course(make):
     assert c("DELETE", f"/workspaces/{wid}").status_code == 200
 
 
+def test_topic_to_course(make):
+    c = Client(make()).demo()
+    wid = c("POST", "/workspaces/", {"name": "Whales"}).json["id"]
+    events = c.lines(f"/workspaces/{wid}/course", {"topic": "Blue whales"})
+    done = events[-1]
+    assert done["type"] == "done" and done["general"] is True and done["quiz_id"]
+    assert {e["id"] for e in events if e.get("status") == "done"} == {"notes", "flashcards", "mindmap", "quiz"}
+    prompts = _prompts()
+    first = next(i for i, p in enumerate(prompts) if "Write study notes on: Blue whales" in p)
+    assert "<source>" not in prompts[first] and len(prompts[first + 1:]) >= 3
+    assert all("Some **bold** text" in p for p in prompts[first + 1:])  # the rest follows the notes
+    assert [len(c("GET", f"/workspaces/{wid}/{k}").json) for k in ("notes", "decks", "mindmaps")] == [1, 1, 1]
+    assert c("POST", f"/workspaces/{wid}/course", {"topic": " "}).status_code == 400
+
+
+def test_topic_course_uses_the_documents_when_they_cover_it(make):
+    c = Client(make()).demo()
+    wid, _ = _upload(c, POLICY)
+    done = c.lines(f"/workspaces/{wid}/course", {"topic": "Annual leave"})[-1]
+    assert done["type"] == "done" and done["general"] is False
+    prompts = _prompts()
+    assert all("receives 27 days" in p for p in prompts[next(i for i, p in enumerate(prompts) if "Write study notes on: Annual leave" in p):])
+
+
 def _upload(c, text, name="policy.txt"):
     wid = c("POST", "/workspaces/", {"name": "Leave policy"}).json["id"]
     up = c.c.post(f"/api/workspaces/{wid}/documents", headers=c.h, data={"file": (io.BytesIO(text.encode()), name)})
@@ -205,6 +229,14 @@ def test_everything_made_later_uses_the_uploaded_material(make, path, body):
     empty = c("POST", "/workspaces/", {"name": "Empty"}).json["id"]
     assert c("POST", f"/workspaces/{empty}/{path}", body).json["from_material"] is None
     assert "<source>" not in _prompts()[-1]
+
+
+def test_router_search_words_find_passages_the_question_misses(make):
+    c = Client(make()).demo()
+    wid, _ = _upload(c, "Zebrafish have dark stripes along their bodies. " * 20, "fish.txt")
+    done = c.lines(f"/workspaces/{wid}/chat", {"message": "What is osmosis?"})[-1]  # no word in common with the file
+    m = done["message"]
+    assert m["trace"][1]["detail"] == "1 matching passage" and m["sources"][0]["filename"] == "fish.txt"
 
 
 @pytest.mark.parametrize("text", ["Give me a quiz on leave", "Draw a mind map of leave", "Write notes on leave", "How much annual leave do I get?"])

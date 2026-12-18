@@ -114,6 +114,15 @@ def build_course(item_id):
     return stream(course.build(g.user.id, doc.workspace_id, doc.text))
 
 
+@learn_bp.post("/workspaces/<int:wid>/course")
+@signed_in
+def build_topic_course(wid):
+    """A whole course from a typed topic: from the workspace's documents if they cover it, otherwise general knowledge."""
+    my_workspace(wid)
+    topic = body_text("topic", 200)
+    return stream(course.build(g.user.id, wid, material(wid, [topic]), topic))
+
+
 # --- Notes, flashcards and mind maps ---
 @learn_bp.get("/workspaces/<int:wid>/notes")
 @signed_in

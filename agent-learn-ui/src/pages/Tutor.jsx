@@ -99,7 +99,7 @@ export default function Tutor() {
           {shown.length === 0 && (
             <div className="pt-6">
               <h1 className="text-xl font-semibold tracking-tight text-ink">What would you like to learn?</h1>
-              <p className="mt-1 text-sm text-muted">Ask in your own words. The right agent picks it up.{ws.documents === 0 && <> Have a document? <Link className="font-semibold text-brand-ink hover:underline" to={`/w/${wid}/materials`}>Upload it</Link> and answers will follow it, with sources.</>}</p>
+              <p className="mt-1 text-sm text-muted">Ask in your own words. The right agent picks it up.{ai && <> Or <Link className="font-semibold text-brand-ink hover:underline" to={`/w/${wid}/materials`}>build a whole course</Link> in one go{ws.documents === 0 && ", or upload a document so answers come with sources"}.</>}</p>
               <div className="mt-6 grid gap-3 sm:grid-cols-2">
                 {ideas.map((q) => (
                   <button key={q} disabled={!ai} onClick={() => ask(q)} className="card px-4 py-3.5 text-left text-sm text-ink transition enabled:hover:border-brand/50 disabled:opacity-60">{q}</button>

@@ -27,6 +27,7 @@ class State(TypedDict, total=False):
     has_docs: bool
     route: str
     topic: str
+    search: str
     answer: str
     sources: list
     artifact: dict
@@ -81,13 +82,23 @@ def router(state):
         agent: Literal[tuple(options)]
         topic: str = Field(description="The subject of the request in at most 8 words, without words like quiz, notes or mind map")
 
+    if has_docs:
+        # The document search matches words, so a question that says "release" misses a passage that says "liberated".
+        class Route(Route):
+            search: str = Field(description="Words to look up in the student's material for this message: its key terms plus the "
+                                            "synonyms and technical words a textbook would use for them. At most 15 words")
+
     with step("router", "Choosing the right agent") as info:
         guide = "\n".join(f"- {name}: {use}" for name, use in options.items())
         recent = "\n".join(f"{role}: {text[:300]}" for role, text in state["history"][-4:])
         out = ai.structured(state["user_id"], "router", Route, f"Pick the agent that should handle the student's message.\n{guide}",
-                            f"Subject: {state['subject']}\nRecent conversation:\n{recent}\n\nMessage: {state['question']}", max_tokens=100)
+                            f"Subject: {state['subject']}\nRecent conversation:\n{recent}\n\nMessage: {state['question']}", max_tokens=200)
         info["detail"] = out.agent
-    return {"route": out.agent, "topic": out.topic, "has_docs": has_docs}
+    return {"route": out.agent, "topic": out.topic, "has_docs": has_docs, "search": getattr(out, "search", "")}
+
+
+def _query(state):
+    return f"{state['question']} {state.get('search', '')}"
 
 
 def _matches(found):
@@ -99,7 +110,7 @@ def tutor(state):
     found = []
     if state["has_docs"]:
         with step("tutor", "Checking your material") as info:
-            found = search(state["workspace_id"], state["question"], 4)
+            found = search(state["workspace_id"], _query(state), 4)
             info["detail"] = _matches(found)
     if not found:
         return {"answer": _speak(state, "tutor", "Writing the answer", TUTOR.format(subject=state["subject"]))}
@@ -122,7 +133,7 @@ def _answer_from(state, agent, found, rule=ONLY_SOURCES):
 
 def documents(state):
     with step("documents", "Searching your material") as info:
-        found = search(state["workspace_id"], state["question"])
+        found = search(state["workspace_id"], _query(state))
         info["detail"] = _matches(found)
     if not found:
         return {"answer": _say("I couldn't find anything about that in your uploaded material. Ask me to explain it in general instead.")}

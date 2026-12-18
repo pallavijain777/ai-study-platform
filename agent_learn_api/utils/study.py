@@ -43,18 +43,18 @@ class Leaf(BaseModel):
 
 class Branch(BaseModel):
     label: str = Field(description="At most 5 words")
-    children: list[Leaf]
+    children: list[Leaf] = Field(description="Further detail, only where it helps. Usually empty")
 
 
 class Main(BaseModel):
     label: str = Field(description="At most 5 words")
-    children: list[Branch]
+    children: list[Branch] = Field(description="2 to 4 key points of this branch")
 
 
 class Map(BaseModel):
     from_material: bool = Field(description="False only if the learner's material doesn't cover this request at all")
     label: str = Field(description="The central topic, at most 5 words")
-    children: list[Main]
+    children: list[Main] = Field(description="4 to 6 main branches, one for each main part of the topic")
 
 
 class NewQuestion(BaseModel):
@@ -116,6 +116,8 @@ def write_cards(user_id, topic, topics=(), source="", count=12):
 def write_map(user_id, topic, source=""):
     prompt = f"Make a mind map on: {topic}. Use 4 to 6 main branches, each with 2 to 4 children. Add a further level only where it helps."
     out = ai.structured(user_id, "mindmap", Map, TEACHER, prompt + _source(source))
+    if len(out.children) < 3:  # the model sometimes stops after the first branch; one more try nearly always fixes it
+        out = max(out, ai.structured(user_id, "mindmap", Map, TEACHER, prompt + _source(source)), key=lambda m: len(m.children))
     return out.model_dump(exclude={"from_material"}), _origin(out, source)
 
 

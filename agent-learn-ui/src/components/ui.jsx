@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowUpRight, GraduationCap, Info, Loader2, MessagesSquare, Moon, Sparkles, Sun, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, GraduationCap, Info, Loader2, MessagesSquare, Moon, Sparkles, Sun, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Link, useNavigate } from "react-router-dom";
@@ -95,12 +95,12 @@ export function StartHere({ icon: Icon, title, wid }) {
       <h2 className="mt-4 font-semibold text-ink">{title}</h2>
       <p className="mt-1 max-w-md text-sm text-muted">
         {ai
-          ? "Type a topic in the box above and the agents start from general knowledge. Upload a document and everything here follows it instead, with sources."
+          ? "Type a topic in the box above, or build a whole course in one go. Upload a document and everything here follows it instead, with sources."
           : "Live AI is off on this copy, but the sample course has notes, flashcards, quizzes and progress to explore."}
       </p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         {ai && <Link className={option} to={`/w/${wid}`}><MessagesSquare size={14} /> Ask the tutor</Link>}
-        {ai && <Link className={option} to={`/w/${wid}/materials`}><Upload size={14} /> Upload a document</Link>}
+        {ai && <Link className={option} to={`/w/${wid}/materials`}><Sparkles size={14} /> Build a course</Link>}
         <button className={option} onClick={demo.start} disabled={demo.busy}>{demo.busy ? <Spinner size={14} /> : <GraduationCap size={14} />} Open the sample course</button>
       </div>
       {demo.error && <div className="mt-3"><ErrorNote>{demo.error}</ErrorNote></div>}

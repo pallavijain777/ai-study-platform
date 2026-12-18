@@ -23,7 +23,7 @@ def reply(fields, prompt):
     if "agent" in fields:
         text = prompt.split("Message:")[-1].lower()
         agent = next((a for a, w in (("quiz", "quiz"), ("mindmap", "mind map"), ("notes", "notes"), ("documents", "document")) if w in text), "tutor")
-        return {"agent": agent, "topic": "Test topic"}
+        return {"agent": agent, "topic": "Test topic", **({"search": "zebrafish stripes"} if "search" in fields else {})}
     if "markdown" in fields:
         return {**origin, "title": "Test course", "topics": ["Alpha", "Beta", "Gamma", "Delta"], "markdown": "## Alpha\nSome **bold** text → arrow.\n\n- One\n- Two"}
     if "cards" in fields:
